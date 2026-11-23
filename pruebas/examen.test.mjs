@@ -35,11 +35,33 @@ const r = X.aplicarImportacion({ preguntas: [] }, imp, m79);
 ok('importa y pone el test primero', r.preguntas.map((p) => p.tipo), ['test', 'desarrollo']);
 ok('rellena el RA desde el CE', r.preguntas[0].ra, m79.ce.find((x) => x.codigo === pe1[1]).ra);
 const r2 = X.aplicarImportacion({ preguntas: r.preguntas }, { preguntas: [{ ...T(pe1[2], 3), n: 1 }] }, m79);
-ok('con «n» sustituye esa pregunta', [r2.cambiadas, r2.preguntas[0].correcta, r2.preguntas.length], [1, 3, 2]);
+ok('con «n» sustituye esa pregunta', [r2.cambiadas, r2.preguntas[0].opciones[r2.preguntas[0].correcta], r2.preguntas.length], [1, 'd', 2]);
 let err = '';
 try { X.aplicarImportacion({ preguntas: [] }, { preguntas: [{ tipo: 'test', enunciado: 'x', opciones: ['a', 'b'], correcta: 5, ce: 'zz' }] }, m79); } catch (e) { err = e.message; }
 ok('rechaza preguntas mal hechas', err.includes('4 opciones') && err.includes('correcta') && err.includes('no existe'), true);
 let err2 = '';
 try { X.leerImportacion('hola'); } catch (e) { err2 = e.message; }
 ok('texto sin examen', err2.startsWith('No encuentro'), true);
+// Correctas sin patrón
+const patron = (sec) => sec.some((v, i) => i >= 2 && ((sec[i - 2] === sec[i - 1] && sec[i - 1] === v) || (sec[i - 1] - sec[i - 2] === 1 && v - sec[i - 1] === 1) || (sec[i - 2] - sec[i - 1] === 1 && sec[i - 1] - v === 1)));
+let conPatron = 0; let desequilibrio = 0;
+for (let k = 0; k < 300; k++) {
+  const sec = X.secuenciaSinPatron(20);
+  if (patron(sec)) conPatron++;
+  const cuenta = [0, 1, 2, 3].map((l) => sec.filter((v) => v === l).length);
+  if (Math.max(...cuenta) - Math.min(...cuenta) > 1) desequilibrio++;
+}
+ok('300 exámenes de 20: ninguno con tres iguales seguidas ni escaleras', conPatron, 0);
+ok('las cuatro letras casi igual de usadas', desequilibrio, 0);
+const enOrden = [...Array(12)].map((_, i) => ({ tipo: 'test', enunciado: `P${i}`, opciones: ['buena', 'mala1', 'mala2', 'mala3'], correcta: 0, ce: pe1[0] }));
+const imp2 = X.aplicarImportacion({ preguntas: [] }, { preguntas: enOrden }, m79);
+ok('al importar, la correcta sigue siendo la misma opción', imp2.preguntas.every((q) => q.opciones[q.correcta] === 'buena'), true);
+ok('al importar, ya no van todas en la A', new Set(imp2.preguntas.map((q) => q.correcta)).size > 1, true);
+ok('al importar, sin patrón', patron(imp2.preguntas.map((q) => q.correcta)), false);
+const conTodas = { tipo: 'test', enunciado: 'x', opciones: ['a', 'b', 'c', 'Todas las anteriores son correctas'], correcta: 3, ce: pe1[0] };
+ok('«todas las anteriores» no se mueve', X.aplicarImportacion({ preguntas: [] }, { preguntas: [conTodas] }, m79).preguntas[0].opciones[3], 'Todas las anteriores son correctas');
+const previas = imp2.preguntas.map((q) => ({ ...q }));
+const cambio = X.aplicarImportacion({ preguntas: previas }, { preguntas: [{ ...enOrden[0], n: 4, enunciado: 'nueva' }] }, m79);
+ok('al sustituir una, las demás no se tocan', cambio.preguntas.filter((_, i) => i !== 3).map((q) => q.opciones.join()), previas.filter((_, i) => i !== 3).map((q) => q.opciones.join()));
+
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

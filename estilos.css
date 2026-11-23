@@ -651,3 +651,4 @@ textarea.peticion { display: block; width: 100%; margin-top: 6px; font: 0.78rem/
 label.boton.archivo { display: inline-flex; justify-content: center; cursor: pointer; }
 ul.lista.material li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 ul.lista.material .sub { display: block; }
+p.secuencia { font: 700 1rem/1.6 ui-monospace, monospace; letter-spacing: 0.08em; margin: 0 0 10px; word-break: break-word; }

@@ -115,6 +115,54 @@ export function normalizarPregunta(p, modulo) {
   return q;
 }
 
+// ---------- Respuestas correctas sin patrón ----------
+// Luis no quiere que las correctas sigan ningún orden (A, B, C, D, A, B…). Se reparte la letra correcta
+// de cada pregunta al azar, con las cuatro letras más o menos igual de usadas, sin tres seguidas iguales
+// y sin tramos en escalera (A-B-C o D-C-B). Las opciones «todas/ninguna de las anteriores» no se mueven.
+
+const FIJA = /anteriores|ninguna de las|todas las (respuestas|opciones)|ambas son/i;
+export const opcionesFijas = (q) => q.opciones.some((o) => FIJA.test(o));
+
+function tienePatron(sec) {
+  for (let i = 2; i < sec.length; i++) {
+    const [a, b, c] = [sec[i - 2], sec[i - 1], sec[i]];
+    if (a === b && b === c) return true;
+    if (b - a === 1 && c - b === 1) return true;
+    if (a - b === 1 && b - c === 1) return true;
+  }
+  return false;
+}
+
+// Secuencia de letras correctas (0-3) para n preguntas; «fijas» indica posiciones que no se pueden cambiar.
+export function secuenciaSinPatron(n, fijas = [], azar = Math.random) {
+  for (let intento = 0; intento < 5000; intento++) {
+    const base = Array.from({ length: n }, (_, i) => i % 4);
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [base[i], base[j]] = [base[j], base[i]]; }
+    fijas.forEach((v, i) => { if (v !== undefined && v !== null) base[i] = v; });
+    if (!tienePatron(base) || intento === 4999) return base;
+  }
+  return [];
+}
+
+function moverCorrecta(q, destino, azar) {
+  const correcta = q.opciones[q.correcta];
+  const resto = q.opciones.filter((_, k) => k !== q.correcta);
+  for (let i = resto.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [resto[i], resto[j]] = [resto[j], resto[i]]; }
+  resto.splice(destino, 0, correcta);
+  return { ...q, opciones: resto, correcta: destino };
+}
+
+// Recoloca las opciones del test. «solo»: índices de las preguntas que se pueden tocar (por defecto, todas).
+export function barajarRespuestas(preguntas, { solo = null, azar = Math.random } = {}) {
+  const test = preguntas.map((q, i) => ({ q, i })).filter((x) => x.q.tipo === 'test');
+  const libre = (x) => (solo ? solo.includes(x.i) : true) && !opcionesFijas(x.q);
+  const fijas = test.map((x) => (libre(x) ? null : x.q.correcta));
+  const sec = secuenciaSinPatron(test.length, fijas, azar);
+  const out = [...preguntas];
+  test.forEach((x, k) => { if (libre(x)) out[x.i] = moverCorrecta(x.q, sec[k], azar); });
+  return out;
+}
+
 // Lee lo que pega Luis (puede venir con texto alrededor o dentro de un bloque ```json).
 export function leerImportacion(texto) {
   const t = String(texto || '').trim();
@@ -137,12 +185,18 @@ export function aplicarImportacion(examen, imp, modulo, modo = 'añadir') {
   for (const p of imp.preguntas) {
     const q = normalizarPregunta(p, modulo);
     const n = Number(p.n);
+    q.__nueva = true;
     if (n && modo !== 'todo') {
       if (n < 1 || n > preguntas.length) throw new Error(`No hay pregunta número ${n} para sustituir.`);
       preguntas[n - 1] = q; cambiadas++;
     } else { preguntas.push(q); nuevas++; }
   }
   // El test va primero y el desarrollo después, para que la tablilla siga el orden del examen.
+  const nuevasQ = new Set();
+  preguntas.forEach((q, i) => { if (q.__nueva) nuevasQ.add(q); });
   preguntas = [...preguntas.filter((p) => p.tipo === 'test'), ...preguntas.filter((p) => p.tipo === 'desarrollo')];
+  // Solo se recolocan las preguntas que llegan ahora; las que ya estaban (quizá editadas a mano) no se tocan.
+  const solo = preguntas.map((q, i) => (nuevasQ.has(q) ? i : -1)).filter((i) => i >= 0);
+  preguntas = barajarRespuestas(preguntas, { solo }).map(({ __nueva, ...q }) => q);
   return { preguntas, cambiadas, nuevas };
 }

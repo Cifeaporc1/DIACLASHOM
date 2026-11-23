@@ -225,6 +225,12 @@ export function vistaExamen(id, q = {}) {
     </div>
 
     <h2>3 · Preguntas · ${ex.preguntas.length}</h2>
+    ${pt.nTest ? `<div class="tarjeta">
+      <p class="sub" style="margin:0 0 4px">Respuestas correctas del test, en orden:</p>
+      <p class="secuencia">${ex.preguntas.filter((q) => q.tipo === 'test').map((q) => X.LETRAS[q.correcta]).join(' ')}</p>
+      <button class="boton secundario" type="button" id="b-barajar">Recolocar respuestas al azar</button>
+      <p class="ayuda" style="margin:6px 0 0">Al importar ya se recolocan solas: sin tres iguales seguidas, sin escaleras (A-B-C) y con las cuatro letras repartidas. «Todas/ninguna de las anteriores» se quedan en su sitio.</p>
+    </div>` : ''}
     ${ex.preguntas.length ? ex.preguntas.map((p, i) => tarjetaPregunta(ex, m, p, i, pt, abierta === i + 1)).join('') : '<p class="vacio">Aún no hay preguntas.</p>'}
     <p class="estado-guardado" id="guardado">Se guarda solo.</p>
 
@@ -305,6 +311,11 @@ export function vistaExamen(id, q = {}) {
   }));
 
   // Preguntas
+  $('#b-barajar')?.addEventListener('click', () => {
+    if (!confirm('¿Recolocar las opciones de todas las preguntas tipo test? Cada correcta sigue siendo la misma respuesta, solo cambia de letra.')) return;
+    ex.preguntas = X.barajarRespuestas(ex.preguntas);
+    repintar();
+  });
   enlazarPreguntas(ex, m, guardar, repintar);
 
   // Descargas
