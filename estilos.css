@@ -557,3 +557,82 @@ details.quien summary { cursor: pointer; color: var(--acento); font-weight: 600;
 .grupo-alumnos ul { list-style: none; margin: 0; padding: 0; }
 .miembro { background: none; border: 0; padding: 4px 0; text-align: left; width: 100%; color: var(--texto); font: inherit; cursor: pointer; border-radius: 6px; }
 .miembro.elegido { background: var(--acento-suave); outline: 2px solid var(--acento); padding-left: 4px; }
+
+/* ---------- Exámenes ---------- */
+.resumen-examen { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 0.9rem; }
+details.plegable > summary { cursor: pointer; font-weight: 700; padding: 2px 0; }
+details.plegable[open] > summary { margin-bottom: 10px; }
+.ces-examen { max-height: 360px; overflow-y: auto; }
+.ce-fila { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; font-size: 0.88rem; border-top: 1px solid var(--borde); }
+.ce-fila input { margin-top: 3px; }
+small.instr { font-size: 0.68rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: var(--acento-suave); color: var(--acento); }
+small.instr-PE { background: var(--acento); color: var(--texto-acento); }
+pre.peticion { white-space: pre-wrap; font-size: 0.78rem; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px; padding: 8px; max-height: 300px; overflow: auto; }
+.pregunta-ed > summary { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; list-style: none; }
+.pregunta-ed > summary::-webkit-details-marker { display: none; }
+.pregunta-ed .np { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 0.85rem; background: var(--acento-suave); color: var(--acento); }
+.pregunta-ed.desarrollo .np { background: #dfe8f3; color: #2c4e78; }
+.pregunta-ed .sub { display: block; }
+.pregunta-ed[open] > summary { margin-bottom: 10px; }
+.opcion-test { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; margin: 4px 0; padding: 4px 6px; border-radius: 8px; }
+.opcion-test.correcta { background: var(--destaca-fondo); }
+.opcion-test textarea { width: 100%; border: 1px solid var(--borde); border-radius: 8px; padding: 6px 8px; font: inherit; background: var(--superficie); color: var(--texto); resize: vertical; }
+.botones-pregunta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.medidor { height: 8px; border-radius: 999px; background: var(--acento-suave); overflow: hidden; }
+.medidor span { display: block; height: 100%; background: var(--acento); }
+.titulo-mini { font-weight: 700; margin: 10px 0 4px; font-size: 0.9rem; }
+.titulo-mini.ok { color: var(--acento); }
+.lista-ce { margin: 0; padding-left: 18px; font-size: 0.85rem; }
+.lista-ce li { margin: 3px 0; }
+table.tabla-informe { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 6px; }
+table.tabla-informe th, table.tabla-informe td { border-bottom: 1px solid var(--borde); padding: 4px; text-align: left; }
+
+/* Impresión del examen (PDF): solo se imprime el examen */
+#imprimir { display: none; }
+@media print {
+  @page { size: A4; margin: 18mm 18mm 16mm; }
+  html, body.imprimiendo { background: #fff !important; }
+  body.imprimiendo > *:not(#imprimir) { display: none !important; }
+  body.imprimiendo #imprimir { display: block; }
+}
+.examen-impreso { font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; color: #000; font-size: 11pt; line-height: 1.35; }
+.examen-impreso .salto { break-before: page; page-break-before: always; }
+.examen-impreso .portada .centro { text-align: center; font-weight: 700; font-size: 14pt; margin: 0; }
+.examen-impreso .portada .ciclo { text-align: center; color: #404040; margin: 2px 0 36px; }
+.examen-impreso h1 { text-align: center; font-size: 22pt; margin: 0 0 32px; }
+.examen-impreso h2 { font-size: 14pt; margin: 0 0 4px; }
+.examen-impreso h3 { font-size: 12pt; margin: 24px 0 6px; }
+.examen-impreso table { border-collapse: collapse; }
+.examen-impreso table.t-datos, .examen-impreso table.alumno { width: 100%; margin-bottom: 20px; }
+.examen-impreso table.t-datos th, .examen-impreso table.t-datos td, .examen-impreso table.alumno th, .examen-impreso table.alumno td { border: 1px solid #808080; padding: 6px 8px; text-align: left; }
+.examen-impreso table.t-datos th, .examen-impreso table.alumno th { background: #f2f2f2; width: 30%; }
+.examen-impreso table.alumno td { height: 34px; }
+.examen-impreso table.alumno th:nth-of-type(2) { width: 9%; text-align: center; }
+.examen-impreso table.alumno td.nota { width: 14%; }
+.examen-impreso .portada ul { padding-left: 20px; text-align: justify; }
+.examen-impreso .nota-pt { font-size: 9pt; color: #595959; margin: 0 0 10px; }
+.examen-impreso table.rejilla { margin: 0 auto; }
+.examen-impreso table.rejilla th, .examen-impreso table.rejilla td { border: 1px solid #808080; width: 10mm; height: 6.2mm; text-align: center; font-size: 9pt; padding: 0; }
+.examen-impreso table.rejilla th, .examen-impreso table.rejilla td.n { background: #f2f2f2; font-weight: 700; }
+.examen-impreso table.rejilla .des { background: #e4ecf5 !important; }
+.examen-impreso table.rejilla th.des { font-size: 8pt; }
+.examen-impreso table.rejilla .sep { border: 0; width: 5mm; background: none !important; }
+.examen-impreso table.rejilla .vacia { border: 0; }
+.examen-impreso table.resumen { margin: 18px auto 0; }
+.examen-impreso table.resumen th, .examen-impreso table.resumen td { border: 1px solid #808080; width: 18mm; height: 8mm; font-size: 9pt; text-align: center; }
+.examen-impreso table.resumen th { background: #f2f2f2; }
+.examen-impreso .pregunta { break-inside: avoid; page-break-inside: avoid; margin: 10px 0 12px; }
+.examen-impreso .pregunta .enun { font-weight: 700; margin: 0 0 4px; text-align: justify; }
+.examen-impreso .pregunta .enun .pts { font-weight: 400; font-size: 9pt; color: #595959; }
+.examen-impreso .ops { list-style: none; margin: 0; padding-left: 8mm; }
+.examen-impreso .ops li { margin: 2px 0; padding-left: 6mm; text-indent: -6mm; text-align: justify; }
+.examen-impreso .pregunta.des { break-inside: auto; page-break-inside: auto; }
+.examen-impreso .renglon { border-bottom: 1px solid #a6a6a6; height: 8mm; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.examen-impreso h1, .examen-impreso h2, .examen-impreso h3 { text-transform: none; letter-spacing: normal; color: #000; font-family: inherit; }
+.examen-impreso .ops li { display: block; }
+.examen-impreso ul li { display: list-item; }
+.examen-impreso table.t-datos, .examen-impreso table.alumno { width: 100% !important; table-layout: fixed; }
+.examen-impreso table.t-datos th, .examen-impreso table.alumno th { font-weight: 700; color: #000; text-transform: none; }
+textarea.peticion { display: block; width: 100%; margin-top: 6px; font: 0.78rem/1.4 ui-monospace, monospace; background: var(--fondo); color: var(--texto); border: 1px solid var(--borde); border-radius: 8px; padding: 8px; }
+#t-importar { width: 100%; border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px; font: inherit; background: var(--superficie); color: var(--texto); }

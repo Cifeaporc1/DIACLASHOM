@@ -1,0 +1,400 @@
+// Pantallas de exámenes: lista, ficha del examen (datos, CE, petición a Claude, importar, preguntas, informe y descargas).
+import * as D from './datos.js';
+import * as X from './examen-nucleo.js';
+import { word, htmlImprimir } from './examen-doc.js';
+import { esc, modulo, modulos, grupo, etiqueta, hoyISO, fechaCorta, ir, diferido, primeraLinea } from './util.js';
+
+let marco = null;
+export function configurar(opciones) { marco = opciones.marco; }
+const raiz = () => document.getElementById('app');
+const $ = (sel) => raiz().querySelector(sel);
+const $$ = (sel) => [...raiz().querySelectorAll(sel)];
+const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+
+const plantilla = () => D.uno('plantillaExamen') || {};
+const ctxDe = (ex) => { const m = modulo(ex.modulo); return { modulo: m, grupo: grupo(m?.grupo), plantilla: plantilla() }; };
+const evTexto = (ex) => (ex.clase === 'final' || ex.clase === 'extraordinaria' ? X.TIPOS_EXAMEN[ex.clase] : `${ex.ev}.ª ev.${ex.clase === 'recuperacion' ? ' · recuperación' : ''}`);
+
+async function copiar(texto, aviso) {
+  try { await navigator.clipboard.writeText(texto); aviso.textContent = 'Copiado. Pégalo en el chat del proyecto DIACLASHOM.'; } catch {
+    // Sin permiso para copiar: se muestra el texto ya seleccionado para copiarlo a mano.
+    aviso.innerHTML = `No se ha podido copiar solo. Copia este texto (ya está seleccionado):<textarea class="peticion" readonly rows="8">${esc(texto)}</textarea>`;
+    const t = aviso.querySelector('textarea');
+    t.focus(); t.select();
+  }
+}
+
+// ---------- Lista ----------
+
+export function vistaExamenes() {
+  const lista = D.porTipo('examen').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const pl = plantilla();
+  marco('Exámenes', `
+    ${lista.length ? `<div class="tarjeta"><ul class="lista">${lista.map((ex) => {
+      const m = modulo(ex.modulo);
+      const c = m ? X.cobertura(m, ex) : null;
+      return `<li><a href="#/examen/${esc(ex.id)}"><span class="crece">${esc(ex.titulo || 'Examen')}<span class="sub">${esc(etiqueta(ex.modulo))} · ${esc(evTexto(ex))} · ${esc(fechaCorta(ex.fecha))} · ${(ex.preguntas || []).length} preguntas${c && c.objetivo.length ? ` · ${c.cubiertos.length}/${c.objetivo.length} CE` : ''}</span></span></a></li>`;
+    }).join('')}</ul></div>` : '<p class="vacio">Aún no hay exámenes.</p>'}
+
+    <h2>Nuevo examen</h2>
+    <form class="tarjeta formulario" id="f-nuevo" autocomplete="off">
+      <label class="campo"><span>Módulo</span><select name="modulo">${modulos().map((m) => `<option value="${esc(m.codigo)}">${esc(etiqueta(m.codigo))} · ${esc(grupo(m.grupo)?.nombre || '')}</option>`).join('')}</select></label>
+      <div class="rejilla-2">
+        <label class="campo"><span>Evaluación</span><select name="ev"></select></label>
+        <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${hoyISO()}"></label>
+      </div>
+      <fieldset class="campo"><legend>Tipo</legend><div class="opciones">${Object.entries(X.TIPOS_EXAMEN).map(([k, t], i) => `<label class="opcion"><input type="radio" name="tipo" value="${k}" ${i ? '' : 'checked'}><span>${esc(t)}</span></label>`).join('')}</div></fieldset>
+      <div class="botones"><button class="boton" type="submit">Crear examen</button></div>
+    </form>
+
+    <h2>Datos fijos de la portada</h2>
+    <form class="tarjeta formulario" id="f-plantilla" autocomplete="off">
+      <label class="campo"><span>Centro</span><input name="centro" value="${esc(pl.centro || 'CIFEA de Lorca')}"></label>
+      <label class="campo"><span>Ciclo</span><input name="ciclo" value="${esc(pl.ciclo || 'CFGS Ganadería y Asistencia en Sanidad Animal')}"></label>
+      <label class="campo"><span>Profesor</span><input name="profesor" value="${esc(pl.profesor || '')}" placeholder="Tu nombre, si quieres que salga"></label>
+      <label class="campo"><span>Instrucciones que añadir siempre (una por línea)</span><textarea name="instrucciones" rows="3" placeholder="Ej.: No se permite el uso del móvil.">${esc(pl.instrucciones || '')}</textarea></label>
+      <p class="estado-guardado" id="g-plantilla">Se guarda solo.</p>
+    </form>
+  `, { volver: '#/ajustes', pestana: 'notas' });
+
+  const f = $('#f-nuevo');
+  const evs = () => { const m = modulo(f.modulo.value); f.ev.innerHTML = Array.from({ length: m?.evaluaciones || 1 }, (_, i) => `<option value="${i + 1}">${i + 1}.ª evaluación</option>`).join(''); };
+  evs();
+  f.modulo.addEventListener('change', evs);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    const m = modulo(fd.get('modulo'));
+    const tipo = fd.get('tipo');
+    const ev = Number(fd.get('ev'));
+    const [ex] = await D.guardar({
+      tipo: 'examen', modulo: m.codigo, ev, clase: tipo, fecha: fd.get('fecha'), duracion: '',
+      titulo: `${tipo === 'final' || tipo === 'extraordinaria' ? X.TIPOS_EXAMEN[tipo] : `Examen de la ${ev}.ª evaluación${tipo === 'recuperacion' ? ' (recuperación)' : ''}`} · ${m.sigla || m.codigo}`,
+      puntosTest: 6, penaliza: 3, preguntas: [], pedido: { test: 20, desarrollo: 3, nivel: 'medio-alto', notas: '' },
+    });
+    ir(`#/examen/${ex.id}`);
+  });
+  const fp = $('#f-plantilla');
+  const guardarPl = diferido(async () => {
+    const fd = new FormData(fp);
+    const reg = D.uno('plantillaExamen') || { tipo: 'plantillaExamen' };
+    for (const k of ['centro', 'ciclo', 'profesor', 'instrucciones']) reg[k] = fd.get(k);
+    await D.guardar(reg);
+    $('#g-plantilla').textContent = 'Guardado.';
+  }, 600);
+  fp.addEventListener('input', guardarPl);
+}
+
+// ---------- Petición a Claude ----------
+
+function materialDado(ex, m) {
+  const sesiones = D.porTipo('sesion').filter((s) => s.modulos?.includes(m.codigo) && (!ex.fecha || s.fecha <= ex.fecha));
+  const porUT = new Map();
+  for (const s of sesiones) {
+    const k = s.ut || 'Sin UT';
+    const u = porUT.get(k) || { sesiones: 0, ces: new Set(), desde: s.fecha, hasta: s.fecha };
+    u.sesiones++;
+    for (const c of s.ces || []) if (c.modulo === m.codigo) u.ces.add(c.codigo);
+    if (s.fecha < u.desde) u.desde = s.fecha;
+    if (s.fecha > u.hasta) u.hasta = s.fecha;
+    porUT.set(k, u);
+  }
+  return [...porUT.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }));
+}
+
+export function textoPeticion(ex) {
+  const m = modulo(ex.modulo);
+  const obj = X.cesObjetivo(m, ex);
+  const ped = ex.pedido || {};
+  const mat = materialDado(ex, m);
+  return [
+    `DIACLASHOM · Petición de examen (id: ${ex.id})`,
+    `Módulo: ${m.codigo} ${m.sigla || ''} · ${m.nombre} · ${grupo(m.grupo)?.nombre || ''}`,
+    `Examen: ${X.TIPOS_EXAMEN[ex.clase]} · ${evTexto(ex)} · ${ex.fecha ? ex.fecha.split('-').reverse().join('/') : ''}`,
+    `Preguntas: ${ped.test ?? 20} tipo test (4 opciones, una sola correcta, distractores plausibles y relacionados con lo que se pregunta, sin dudas al corregir) y ${ped.desarrollo ?? 3} de desarrollo corto con sus ideas clave. Nivel de Grado Superior, ${ped.nivel || 'medio-alto'}.`,
+    `Puntuación: test ${num(ex.puntosTest ?? 6)} puntos${Number(ex.penaliza) ? `, cada error resta 1/${ex.penaliza}` : ', sin penalización'}; desarrollo, el resto hasta 10.`,
+    '',
+    `CE que debe cubrir (prueba escrita según la programación), el máximo posible:`,
+    ...obj.map((c) => `- ${c.codigo} (${c.ra}, ${c.ut}): ${c.texto}`),
+    '',
+    mat.length ? 'Material dado hasta la fecha según el diario:' : 'El diario no tiene sesiones de este módulo hasta la fecha del examen.',
+    ...mat.map(([ut, u]) => `- ${ut}: ${u.sesiones} sesión${u.sesiones > 1 ? 'es' : ''} (${u.desde.split('-').reverse().join('/')}–${u.hasta.split('-').reverse().join('/')})${u.ces.size ? `, CE trabajados: ${[...u.ces].join(', ')}` : ''}`),
+    ...(ped.notas ? ['', `Indicaciones: ${ped.notas}`] : []),
+    '',
+    'Devuélvelo en el formato JSON de DIACLASHOM ("diaclashom": "examen"), con RA, CE y nivel en cada pregunta.',
+  ].join('\n');
+}
+
+function textoCambio(ex, n, que) {
+  const q = ex.preguntas[n - 1];
+  const m = modulo(ex.modulo);
+  const json = JSON.stringify({ n, ...q }, null, 1);
+  return [
+    `DIACLASHOM · Cambio en el examen ${ex.id} (${m.codigo} ${m.sigla || ''} · ${evTexto(ex)})`,
+    que === 'nivel' ? `Sube el nivel de la pregunta ${n}: más exigente para Grado Superior, mismo CE (${q.ce}), ${q.tipo === 'test' ? 'distractores más finos pero sin ambigüedad' : 'que exija relacionar y justificar'}.`
+      : `Cambia la pregunta ${n} por otra distinta del mismo tipo (${q.tipo}) y del mismo CE (${q.ce}).`,
+    'Devuélvela en JSON de DIACLASHOM con "n": ' + n + ' para que sustituya a la actual.',
+    '',
+    'Pregunta actual:',
+    json,
+  ].join('\n');
+}
+
+// ---------- Ficha del examen ----------
+
+export function vistaExamen(id, q = {}) {
+  const ex = D.obtener(id);
+  if (!ex || ex.tipo !== 'examen') return marco('Examen', '<p class="vacio">No encontrado.</p>', { volver: '#/examenes', pestana: 'notas' });
+  ex.preguntas = ex.preguntas || [];
+  ex.pedido = ex.pedido || {};
+  const m = modulo(ex.modulo);
+  const cob = X.cobertura(m, ex);
+  const pt = X.puntuacion(ex);
+  const abierta = Number(q.p || 0);
+
+  marco(ex.titulo || 'Examen', `
+    <div class="tarjeta">
+      <div class="sub">${esc(etiqueta(m.codigo))} · ${esc(grupo(m.grupo)?.nombre || '')} · ${esc(X.TIPOS_EXAMEN[ex.clase])} · ${esc(evTexto(ex))}</div>
+      <div class="resumen-examen">
+        <span><strong>${ex.preguntas.length}</strong> preguntas</span>
+        <span><strong>${pt.nTest}</strong> test · <strong>${pt.nDes}</strong> desarrollo</span>
+        <span><strong>${cob.cubiertos.length}/${cob.objetivo.length}</strong> CE cubiertos</span>
+        <span>Total <strong>${num(pt.total)}</strong> puntos</span>
+      </div>
+    </div>
+
+    <details class="tarjeta plegable" ${ex.preguntas.length ? '' : 'open'}>
+      <summary>Datos del examen</summary>
+      <form class="formulario" id="f-datos" autocomplete="off">
+        <label class="campo"><span>Título (sale en la portada)</span><input name="titulo" value="${esc(ex.titulo || '')}"></label>
+        <div class="rejilla-2">
+          <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(ex.fecha || '')}"></label>
+          <label class="campo"><span>Duración</span><input name="duracion" value="${esc(ex.duracion || '')}" placeholder="Ej.: 55 minutos"></label>
+        </div>
+        <div class="rejilla-2">
+          <label class="campo"><span>Puntos del test</span><input type="number" name="puntosTest" min="0" max="10" step="0.5" value="${esc(ex.puntosTest ?? 6)}"></label>
+          <label class="campo"><span>Cada error del test</span><select name="penaliza">${[[3, 'Resta 1/3'], [4, 'Resta 1/4'], [0, 'No resta']].map(([v, t]) => `<option value="${v}" ${Number(ex.penaliza ?? 3) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        </div>
+        <p class="ayuda" style="margin:0">Desarrollo: lo que falta hasta 10 a partes iguales (${pt.nDes ? `${num(pt.puntosDes[0] ?? 0)} cada una` : 'aún no hay'}), salvo que pongas otros puntos en una pregunta.</p>
+      </form>
+    </details>
+
+    <details class="tarjeta plegable">
+      <summary>CE que evalúa · ${cob.objetivo.length}${Array.isArray(ex.cesObjetivo) ? ' (elegidos a mano)' : ' (prueba escrita según la programación)'}</summary>
+      <div class="ces-examen">${[...new Set(m.ce.map((c) => c.ev))].map((evN) => `
+        <p class="sub" style="margin:8px 0 4px"><strong>${evN}.ª evaluación</strong></p>
+        ${m.ce.filter((c) => c.ev === evN).map((c) => `<label class="ce-fila"><input type="checkbox" data-ceobj="${esc(c.codigo)}" ${cob.objetivo.some((o) => o.codigo === c.codigo) ? 'checked' : ''}> <span><strong>${esc(c.codigo)}</strong> <small class="instr instr-${esc(c.instrumento)}">${esc(c.instrumento)}</small> ${esc(c.texto)}</span></label>`).join('')}`).join('')}
+      </div>
+      ${Array.isArray(ex.cesObjetivo) ? '<button class="boton secundario" type="button" id="b-ce-defecto">Volver a los CE de la programación</button>' : ''}
+    </details>
+
+    <h2>1 · Pedir las preguntas a Claude</h2>
+    <div class="tarjeta formulario">
+      <div class="rejilla-2">
+        <label class="campo"><span>Tipo test</span><input type="number" min="0" max="60" data-pedido="test" value="${esc(ex.pedido.test ?? 20)}"></label>
+        <label class="campo"><span>Desarrollo</span><input type="number" min="0" max="10" data-pedido="desarrollo" value="${esc(ex.pedido.desarrollo ?? 3)}"></label>
+      </div>
+      <label class="campo"><span>Nivel</span><select data-pedido="nivel">${['medio', 'medio-alto', 'alto'].map((n) => `<option ${(ex.pedido.nivel || 'medio-alto') === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="campo"><span>Indicaciones (opcional)</span><textarea data-pedido="notas" rows="2" placeholder="Ej.: solo UT1 y UT2; incluye un caso práctico en desarrollo">${esc(ex.pedido.notas || '')}</textarea></label>
+      <button class="boton" type="button" id="b-pedir">Copiar la petición</button>
+      <p class="ayuda" id="a-pedir" style="margin:6px 0 0">Pégala en el chat del proyecto DIACLASHOM. El material de clase (Word o PDF) súbelo al proyecto o adjúntalo en el chat.</p>
+      <details><summary class="sub">Ver la petición</summary><pre class="peticion" id="t-pedir">${esc(textoPeticion(ex))}</pre></details>
+    </div>
+
+    <h2>2 · Pegar lo que te dé Claude</h2>
+    <div class="tarjeta formulario">
+      <textarea id="t-importar" rows="4" placeholder="Pega aquí el bloque entero que te he dado"></textarea>
+      <div class="botones dos">
+        <button class="boton" type="button" data-importar="${ex.preguntas.length ? 'añadir' : 'todo'}">${ex.preguntas.length ? 'Añadir o cambiar' : 'Importar'}</button>
+        ${ex.preguntas.length ? '<button class="boton secundario" type="button" data-importar="todo">Sustituir todas</button>' : ''}
+      </div>
+      <p class="ayuda" id="a-importar" style="margin:6px 0 0">${ex.preguntas.length ? '«Añadir o cambiar»: las preguntas que traigan número sustituyen a esa; las demás se añaden.' : ''}</p>
+    </div>
+
+    <h2>3 · Preguntas · ${ex.preguntas.length}</h2>
+    ${ex.preguntas.length ? ex.preguntas.map((p, i) => tarjetaPregunta(ex, m, p, i, pt, abierta === i + 1)).join('') : '<p class="vacio">Aún no hay preguntas.</p>'}
+    <p class="estado-guardado" id="guardado">Se guarda solo.</p>
+
+    <h2>4 · Informe de RA y CE</h2>
+    <div class="tarjeta">${informeHTML(cob)}</div>
+
+    <h2>5 · Descargar</h2>
+    <div class="tarjeta botones">
+      <button class="boton" type="button" id="b-word" ${ex.preguntas.length ? '' : 'disabled'}>Word corregido (soluciones e informe)</button>
+      <button class="boton secundario" type="button" id="b-pdf" ${ex.preguntas.length ? '' : 'disabled'}>PDF para imprimir (sin soluciones)</button>
+      <p class="ayuda" style="margin:0">El PDF se hace con «Imprimir»: en el cuadro que sale elige «Guardar como PDF».</p>
+      <button class="boton secundario" type="button" id="b-calif" ${cob.cubiertos.length ? '' : 'disabled'}>Crear la calificación (PE) con sus CE</button>
+    </div>
+    <div class="botones" style="margin-top:20px"><button class="boton peligro" type="button" id="b-borrar">Borrar este examen</button></div>
+  `, { volver: '#/examenes', pestana: 'notas', editable: true });
+
+  const aviso = $('#guardado');
+  const guardar = diferido(async () => { aviso.textContent = 'Guardando…'; await D.guardar(ex); aviso.textContent = 'Guardado.'; }, 600);
+  const repintar = (extra = {}) => { guardar.ya(); vistaExamen(id, extra); };
+
+  // Datos
+  $('#f-datos').addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.name === 'puntosTest' || t.name === 'penaliza') ex[t.name] = Number(t.value);
+    else ex[t.name] = t.value;
+    guardar();
+  });
+  $('#f-datos').addEventListener('change', (e) => { if (['puntosTest', 'penaliza', 'fecha', 'titulo'].includes(e.target.name)) repintar(); });
+
+  // CE objetivo
+  $$('[data-ceobj]').forEach((c) => c.addEventListener('change', () => {
+    ex.cesObjetivo = $$('[data-ceobj]').filter((x) => x.checked).map((x) => x.dataset.ceobj);
+    repintar();
+  }));
+  $('#b-ce-defecto')?.addEventListener('click', () => { delete ex.cesObjetivo; repintar(); });
+
+  // Petición
+  $$('[data-pedido]').forEach((inp) => inp.addEventListener('input', () => {
+    const k = inp.dataset.pedido;
+    ex.pedido[k] = inp.type === 'number' ? Number(inp.value) : inp.value;
+    $('#t-pedir').textContent = textoPeticion(ex);
+    guardar();
+  }));
+  $('#b-pedir').addEventListener('click', () => copiar(textoPeticion(ex), $('#a-pedir')));
+
+  // Importar
+  $$('[data-importar]').forEach((b) => b.addEventListener('click', () => {
+    const av = $('#a-importar');
+    try {
+      const imp = X.leerImportacion($('#t-importar').value);
+      if (imp.examen && imp.examen !== ex.id && !confirm('Estas preguntas se pidieron para otro examen. ¿Importarlas en este?')) return;
+      if (b.dataset.importar === 'todo' && ex.preguntas.length && !confirm(`¿Sustituir las ${ex.preguntas.length} preguntas actuales por las nuevas?`)) return;
+      const r = X.aplicarImportacion(ex, imp, m, b.dataset.importar);
+      ex.preguntas = r.preguntas;
+      repintar();
+      $('#a-importar').textContent = `Hecho: ${r.nuevas} pregunta${r.nuevas === 1 ? '' : 's'} nueva${r.nuevas === 1 ? '' : 's'}${r.cambiadas ? ` y ${r.cambiadas} sustituida${r.cambiadas > 1 ? 's' : ''}` : ''}.`;
+    } catch (e) {
+      av.innerHTML = `<span class="vencido">${esc(e.message).replace(/\n/g, '<br>')}</span>`;
+    }
+  }));
+
+  // Preguntas
+  enlazarPreguntas(ex, m, guardar, repintar);
+
+  // Descargas
+  $('#b-word').addEventListener('click', () => {
+    const blob = word(ex, ctxDe(ex), { soluciones: true, informe: true });
+    descargar(blob, `${nombreArchivo(ex)} - CORREGIDO.docx`);
+  });
+  $('#b-pdf').addEventListener('click', () => imprimir(ex));
+  $('#b-calif').addEventListener('click', async () => {
+    const ces = cob.cubiertos.map((c) => c.codigo);
+    const [c] = await D.guardar({ tipo: 'calificacion', instrumento: 'PE', modulo: m.codigo, ces, titulo: ex.titulo, fecha: ex.fecha || hoyISO(), sesion: '', ut: '', filas: {}, examen: ex.id });
+    ir(`#/calificacion/${c.id}`);
+  });
+  $('#b-borrar').addEventListener('click', async () => {
+    if (!confirm('¿Borrar este examen y sus preguntas?')) return;
+    guardar.cancelar();
+    await D.borrar(ex.id);
+    ir('#/examenes');
+  });
+  window.addEventListener('hashchange', () => { if (D.obtener(ex.id)) guardar.ya(); }, { once: true });
+}
+
+function tarjetaPregunta(ex, m, p, i, pt, abierta) {
+  const n = i + 1;
+  const ces = m.ce;
+  const iDes = i - pt.nTest;
+  return `<details class="tarjeta pregunta-ed ${p.tipo}" data-i="${i}" ${abierta ? 'open' : ''}>
+    <summary><span class="np">${n}</span><span class="crece">${esc(primeraLinea(p.enunciado, 110))}<span class="sub">${p.tipo === 'test' ? 'Test' : `Desarrollo · ${num(pt.puntosDes[iDes] ?? 0)} p.`} · ${esc(p.ra || '')} · CE ${esc(p.ce || '—')} · ${esc(X.NIVELES[p.nivel] || '')}</span></span></summary>
+    <div class="formulario">
+      <label class="campo"><span>Enunciado</span><textarea rows="3" data-campo="enunciado">${esc(p.enunciado)}</textarea></label>
+      ${p.tipo === 'test' ? X.LETRAS.map((l, k) => `
+        <label class="opcion-test ${p.correcta === k ? 'correcta' : ''}"><input type="radio" name="c${i}" data-correcta="${k}" ${p.correcta === k ? 'checked' : ''} aria-label="Correcta ${l}"><b>${l}</b><textarea rows="2" data-opcion="${k}">${esc(p.opciones[k])}</textarea></label>`).join('')
+        + (p.explicacion ? `<p class="ayuda" style="margin:4px 0 0">Por qué: ${esc(p.explicacion)}</p>` : '')
+    : `<label class="campo"><span>Ideas clave (una por línea)</span><textarea rows="4" data-campo="ideasClave">${esc((p.ideasClave || []).join('\n'))}</textarea></label>
+        <label class="campo"><span>Puntos (vacío = reparto automático)</span><input type="number" min="0" max="10" step="0.25" data-campo="puntos" value="${esc(p.puntos ?? '')}"></label>`}
+      <div class="rejilla-2">
+        <label class="campo"><span>CE</span><select data-campo="ce">${ces.map((c) => `<option value="${esc(c.codigo)}" ${c.codigo === p.ce ? 'selected' : ''}>${esc(c.codigo)} · ${esc(c.ra)} · ${esc(c.instrumento)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Nivel</span><select data-campo="nivel">${[1, 2, 3].map((v) => `<option value="${v}" ${p.nivel === v ? 'selected' : ''}>${X.NIVELES[v]}</option>`).join('')}</select></label>
+      </div>
+      <div class="botones-pregunta">
+        <button type="button" class="boton pequeno secundario" data-mover="-1" ${i ? '' : 'disabled'}>↑</button>
+        <button type="button" class="boton pequeno secundario" data-mover="1" ${i < ex.preguntas.length - 1 ? '' : 'disabled'}>↓</button>
+        <button type="button" class="boton pequeno secundario" data-cambio="otra">Pedir otra</button>
+        <button type="button" class="boton pequeno secundario" data-cambio="nivel">Subir nivel</button>
+        <button type="button" class="boton pequeno peligro" data-quitar>Quitar</button>
+      </div>
+      <p class="ayuda aviso-cambio" style="margin:0"></p>
+    </div>
+  </details>`;
+}
+
+function enlazarPreguntas(ex, m, guardar, repintar) {
+  $$('.pregunta-ed').forEach((card) => {
+    const i = Number(card.dataset.i);
+    const p = ex.preguntas[i];
+    card.querySelectorAll('[data-campo]').forEach((el) => el.addEventListener('input', () => {
+      const k = el.dataset.campo;
+      if (k === 'ideasClave') p.ideasClave = el.value.split('\n').map((s) => s.trim()).filter(Boolean);
+      else if (k === 'puntos') { if (el.value === '') delete p.puntos; else p.puntos = Number(el.value); }
+      else if (k === 'nivel') p.nivel = Number(el.value);
+      else if (k === 'ce') { p.ce = el.value; p.ra = m.ce.find((c) => c.codigo === el.value)?.ra || p.ra; }
+      else p[k] = el.value;
+      guardar();
+    }));
+    card.querySelectorAll('[data-campo="ce"],[data-campo="nivel"],[data-campo="puntos"]').forEach((el) => el.addEventListener('change', () => repintar({ p: i + 1 })));
+    card.querySelectorAll('[data-opcion]').forEach((el) => el.addEventListener('input', () => { p.opciones[Number(el.dataset.opcion)] = el.value; guardar(); }));
+    card.querySelectorAll('[data-correcta]').forEach((el) => el.addEventListener('change', () => { p.correcta = Number(el.dataset.correcta); repintar({ p: i + 1 }); }));
+    card.querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', () => {
+      const j = i + Number(b.dataset.mover);
+      if (ex.preguntas[j]?.tipo !== p.tipo) { card.querySelector('.aviso-cambio').textContent = 'El test va siempre antes que las de desarrollo.'; return; }
+      [ex.preguntas[i], ex.preguntas[j]] = [ex.preguntas[j], ex.preguntas[i]];
+      repintar({ p: j + 1 });
+    }));
+    card.querySelectorAll('[data-cambio]').forEach((b) => b.addEventListener('click', () => copiar(textoCambio(ex, i + 1, b.dataset.cambio), card.querySelector('.aviso-cambio'))));
+    card.querySelector('[data-quitar]').addEventListener('click', () => {
+      if (!confirm(`¿Quitar la pregunta ${i + 1}?`)) return;
+      ex.preguntas.splice(i, 1);
+      repintar();
+    });
+  });
+}
+
+function informeHTML(c) {
+  if (!c.porPregunta.length) return `<p class="vacio" style="margin:0">Cuando haya preguntas verás aquí a qué RA y CE va cada una. CE previstos: ${c.objetivo.length}.</p>`;
+  return `
+    <div class="medidor"><span style="width:${Math.round(c.pct * 100)}%"></span></div>
+    <p class="sub" style="margin:4px 0 10px">${c.cubiertos.length} de ${c.objetivo.length} CE cubiertos (${Math.round(c.pct * 100)} %) · ${c.ras.map((r) => `${r.ra}: ${r.cubiertos}/${r.total}`).join(' · ')}</p>
+    ${c.noCubiertos.length ? `<p class="titulo-mini vencido">Sin cubrir</p><ul class="lista-ce">${c.noCubiertos.map((x) => `<li><strong>${esc(x.codigo)}</strong> (${esc(x.ra)}) ${esc(x.texto)}</li>`).join('')}</ul>` : '<p class="titulo-mini ok">Cubre todos los CE previstos.</p>'}
+    ${c.cubiertos.length ? `<p class="titulo-mini">Cubiertos</p><ul class="lista-ce">${c.cubiertos.map((x) => `<li><strong>${esc(x.codigo)}</strong> (${esc(x.ra)}) → pregunta${x.preguntas.length > 1 ? 's' : ''} ${x.preguntas.join(', ')}</li>`).join('')}</ul>` : ''}
+    ${c.fuera.length ? `<p class="titulo-mini">Fuera de lo previsto</p><ul class="lista-ce">${c.fuera.map((x) => `<li>Pregunta ${x.n}: CE ${esc(x.ce || '—')} (${esc(x.motivo)})</li>`).join('')}</ul>` : ''}
+    <details><summary class="sub">Pregunta por pregunta</summary>
+      <table class="tabla-informe"><tr><th>Nº</th><th>Tipo</th><th>RA</th><th>CE</th><th>Nivel</th></tr>
+      ${c.porPregunta.map((q) => `<tr><td>${q.n}</td><td>${q.tipo === 'test' ? 'Test' : 'Desarr.'}</td><td>${esc(q.ra)}</td><td>${esc(q.ce)}</td><td>${esc(X.NIVELES[q.nivel] || '')}</td></tr>`).join('')}</table>
+    </details>`;
+}
+
+// ---------- Descargas ----------
+
+function nombreArchivo(ex) {
+  const m = modulo(ex.modulo);
+  return `${m.codigo} ${m.sigla || ''} - ${ex.titulo || 'Examen'}`.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
+}
+
+function descargar(blob, nombre) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+export function imprimir(ex) {
+  document.getElementById('imprimir')?.remove();
+  const div = document.createElement('div');
+  div.id = 'imprimir';
+  div.innerHTML = htmlImprimir(ex, ctxDe(ex));
+  document.body.appendChild(div);
+  const tituloAntes = document.title;
+  document.title = nombreArchivo(ex);
+  document.body.classList.add('imprimiendo');
+  const fin = () => { document.body.classList.remove('imprimiendo'); div.remove(); document.title = tituloAntes; window.removeEventListener('afterprint', fin); };
+  window.addEventListener('afterprint', fin);
+  setTimeout(() => window.print(), 50);
+}
