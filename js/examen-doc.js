@@ -115,7 +115,7 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
   // 4. Informe
   if (informe) cuerpo.push(...informeWord(ex, ctx));
 
-  const pie = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ''} · ${d.titulo}${soluciones ? ' · CORREGIDO' : ''}`;
+  const pie = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ({ 1274: 'OCRC', 1276: 'GRC', 1279: 'SG' })[ctx.modulo.codigo] || ''} · ${d.titulo}${soluciones ? ' · CORREGIDO' : ''}`;
   return documento(cuerpo.join(''), { titulo: d.titulo, pie, fuente: 'Arial' });
 }
 

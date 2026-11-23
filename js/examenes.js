@@ -109,7 +109,7 @@ export function textoPeticion(ex) {
   const mat = materialDado(ex, m);
   return [
     `DIACLASHOM · Petición de examen (id: ${ex.id})`,
-    `Módulo: ${m.codigo} ${m.sigla || ''} · ${m.nombre} · ${grupo(m.grupo)?.nombre || ''}`,
+    `Módulo: ${etiqueta(m.codigo)} · ${m.nombre} · ${grupo(m.grupo)?.nombre || ''}`,
     `Examen: ${X.TIPOS_EXAMEN[ex.clase]} · ${evTexto(ex)} · ${ex.fecha ? ex.fecha.split('-').reverse().join('/') : ''}`,
     `Preguntas: ${ped.test ?? 20} tipo test (4 opciones, una sola correcta, distractores plausibles y relacionados con lo que se pregunta, sin dudas al corregir) y ${ped.desarrollo ?? 3} de desarrollo corto con sus ideas clave. Nivel de Grado Superior, ${ped.nivel || 'medio-alto'}.`,
     `Puntuación: test ${num(ex.puntosTest ?? 6)} puntos${Number(ex.penaliza) ? `, cada error resta 1/${ex.penaliza}` : ', sin penalización'}; desarrollo, el resto hasta 10.`,
@@ -118,7 +118,7 @@ export function textoPeticion(ex) {
     ...obj.map((c) => `- ${c.codigo} (${c.ra}, ${c.ut}): ${c.texto}`),
     '',
     mat.length ? 'Material dado hasta la fecha según el diario:' : 'El diario no tiene sesiones de este módulo hasta la fecha del examen.',
-    ...mat.map(([ut, u]) => `- ${ut}: ${u.sesiones} sesión${u.sesiones > 1 ? 'es' : ''} (${u.desde.split('-').reverse().join('/')}–${u.hasta.split('-').reverse().join('/')})${u.ces.size ? `, CE trabajados: ${[...u.ces].join(', ')}` : ''}`),
+    ...mat.map(([ut, u]) => `- ${ut}: ${u.sesiones} ${u.sesiones > 1 ? 'sesiones' : 'sesión'} (${u.desde.split('-').reverse().join('/')}–${u.hasta.split('-').reverse().join('/')})${u.ces.size ? `, CE trabajados: ${[...u.ces].join(', ')}` : ''}`),
     ...(ped.notas ? ['', `Indicaciones: ${ped.notas}`] : []),
     '',
     'Devuélvelo en el formato JSON de DIACLASHOM ("diaclashom": "examen"), con RA, CE y nivel en cada pregunta.',
@@ -132,7 +132,7 @@ function textoCambio(ex, n, que) {
   const m = modulo(ex.modulo);
   const json = JSON.stringify({ n, ...q }, null, 1);
   return [
-    `DIACLASHOM · Cambio en el examen ${ex.id} (${m.codigo} ${m.sigla || ''} · ${evTexto(ex)})`,
+    `DIACLASHOM · Cambio en el examen ${ex.id} (${etiqueta(m.codigo)} · ${evTexto(ex)})`,
     que === 'nivel' ? `Sube el nivel de la pregunta ${n}: más exigente para Grado Superior, mismo CE (${q.ce}), ${q.tipo === 'test' ? 'distractores más finos pero sin ambigüedad' : 'que exija relacionar y justificar'}.`
       : `Cambia la pregunta ${n} por otra distinta del mismo tipo (${q.tipo}) y del mismo CE (${q.ce}).`,
     'Devuélvela en JSON de DIACLASHOM con "n": ' + n + ' para que sustituya a la actual.',
@@ -416,7 +416,7 @@ function informeHTML(c) {
 
 function nombreArchivo(ex) {
   const m = modulo(ex.modulo);
-  return `${m.codigo} ${m.sigla || ''} - ${ex.titulo || 'Examen'}`.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
+  return `${etiqueta(m.codigo)} - ${ex.titulo || 'Examen'}`.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
 }
 
 function descargar(blob, nombre) {
