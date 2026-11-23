@@ -636,3 +636,18 @@ table.tabla-informe th, table.tabla-informe td { border-bottom: 1px solid var(--
 .examen-impreso table.t-datos th, .examen-impreso table.alumno th { font-weight: 700; color: #000; text-transform: none; }
 textarea.peticion { display: block; width: 100%; margin-top: 6px; font: 0.78rem/1.4 ui-monospace, monospace; background: var(--fondo); color: var(--texto); border: 1px solid var(--borde); border-radius: 8px; padding: 8px; }
 #t-importar { width: 100%; border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px; font: inherit; background: var(--superficie); color: var(--texto); }
+/* Portada y tablilla con el estilo de la plantilla de Luis */
+.examen-impreso { font-family: Arial, Liberation Sans, Helvetica, sans-serif; font-size: 11pt; }
+.examen-impreso .portada .cab { text-align: center; font-weight: 700; margin: 0 0 5px; }
+.examen-impreso .portada .lugar { text-align: center; font-weight: 700; margin: 26px 0 24px; }
+.examen-impreso .portada .nombre { text-align: center; font-weight: 700; margin: 0 0 24px; }
+.examen-impreso .portada .raya { display: inline-block; width: 95mm; border-bottom: 1px solid #000; }
+.examen-impreso .portada .aviso { text-align: center; font-weight: 700; text-decoration: underline; margin: 0 0 18px; }
+.examen-impreso table.tablilla-l { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 14px; border: 2.5px solid #000; }
+.examen-impreso table.tablilla-l td { border-left: 1px dashed #000; border-right: 1px dashed #000; text-align: center; height: 8mm; padding: 0; }
+.examen-impreso table.tablilla-l tr.nums td { border-top: 2.5px solid #000; border-bottom: 1px dashed #000; font-weight: 700; font-style: italic; text-decoration: underline; height: 6.5mm; }
+.examen-impreso table.tablilla-l tr.resp td { border-bottom: 2.5px solid #000; }
+.examen-impreso table.tablilla-l td.des { background: #e4ecf5; }
+label.boton.archivo { display: inline-flex; justify-content: center; cursor: pointer; }
+ul.lista.material li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+ul.lista.material .sub { display: block; }

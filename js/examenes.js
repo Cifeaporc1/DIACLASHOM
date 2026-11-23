@@ -1,7 +1,8 @@
 // Pantallas de exámenes: lista, ficha del examen (datos, CE, petición a Claude, importar, preguntas, informe y descargas).
 import * as D from './datos.js';
 import * as X from './examen-nucleo.js';
-import { word, htmlImprimir } from './examen-doc.js';
+import { word, htmlImprimir, tituloPorDefecto } from './examen-doc.js';
+import { extraerTexto } from './material.js';
 import { esc, modulo, modulos, grupo, etiqueta, hoyISO, fechaCorta, ir, diferido, primeraLinea } from './util.js';
 
 let marco = null;
@@ -33,7 +34,7 @@ export function vistaExamenes() {
     ${lista.length ? `<div class="tarjeta"><ul class="lista">${lista.map((ex) => {
       const m = modulo(ex.modulo);
       const c = m ? X.cobertura(m, ex) : null;
-      return `<li><a href="#/examen/${esc(ex.id)}"><span class="crece">${esc(ex.titulo || 'Examen')}<span class="sub">${esc(etiqueta(ex.modulo))} · ${esc(evTexto(ex))} · ${esc(fechaCorta(ex.fecha))} · ${(ex.preguntas || []).length} preguntas${c && c.objetivo.length ? ` · ${c.cubiertos.length}/${c.objetivo.length} CE` : ''}</span></span></a></li>`;
+      return `<li><a href="#/examen/${esc(ex.id)}"><span class="crece">${esc(ex.titulo || 'Examen')} · ${esc(m?.sigla || ex.modulo)}<span class="sub">${esc(etiqueta(ex.modulo))} · ${esc(evTexto(ex))} · ${esc(fechaCorta(ex.fecha))} · ${(ex.preguntas || []).length} preguntas${c && c.objetivo.length ? ` · ${c.cubiertos.length}/${c.objetivo.length} CE` : ''}</span></span></a></li>`;
     }).join('')}</ul></div>` : '<p class="vacio">Aún no hay exámenes.</p>'}
 
     <h2>Nuevo examen</h2>
@@ -49,10 +50,9 @@ export function vistaExamenes() {
 
     <h2>Datos fijos de la portada</h2>
     <form class="tarjeta formulario" id="f-plantilla" autocomplete="off">
-      <label class="campo"><span>Centro</span><input name="centro" value="${esc(pl.centro || 'CIFEA de Lorca')}"></label>
-      <label class="campo"><span>Ciclo</span><input name="ciclo" value="${esc(pl.ciclo || 'CFGS Ganadería y Asistencia en Sanidad Animal')}"></label>
-      <label class="campo"><span>Profesor</span><input name="profesor" value="${esc(pl.profesor || '')}" placeholder="Tu nombre, si quieres que salga"></label>
-      <label class="campo"><span>Instrucciones que añadir siempre (una por línea)</span><textarea name="instrucciones" rows="3" placeholder="Ej.: No se permite el uso del móvil.">${esc(pl.instrucciones || '')}</textarea></label>
+      <label class="campo"><span>Líneas del ciclo (debajo del título)</span><textarea name="ciclo" rows="2">${esc(pl.ciclo || 'CICLO FORMATIVO DE GRADO SUPERIOR\nTÉCNICO SUPERIOR EN GANADERÍA Y ASISTENCIA EN SANIDAD ANIMAL.')}</textarea></label>
+      <label class="campo"><span>Centro (delante de la fecha)</span><input name="centro" value="${esc(pl.centro || 'C.I.F.E.A. Lorca')}"></label>
+      <label class="campo"><span>Avisos que añadir siempre (uno por línea, subrayados)</span><textarea name="instrucciones" rows="3" placeholder="Ej.: No se permite el uso del móvil.">${esc(pl.instrucciones || '')}</textarea></label>
       <p class="estado-guardado" id="g-plantilla">Se guarda solo.</p>
     </form>
   `, { volver: '#/ajustes', pestana: 'notas' });
@@ -68,8 +68,8 @@ export function vistaExamenes() {
     const tipo = fd.get('tipo');
     const ev = Number(fd.get('ev'));
     const [ex] = await D.guardar({
-      tipo: 'examen', modulo: m.codigo, ev, clase: tipo, fecha: fd.get('fecha'), duracion: '',
-      titulo: `${tipo === 'final' || tipo === 'extraordinaria' ? X.TIPOS_EXAMEN[tipo] : `Examen de la ${ev}.ª evaluación${tipo === 'recuperacion' ? ' (recuperación)' : ''}`} · ${m.sigla || m.codigo}`,
+      tipo: 'examen', modulo: m.codigo, ev, clase: tipo, fecha: fd.get('fecha'),
+      titulo: tituloPorDefecto(tipo, ev), material: [],
       puntosTest: 6, penaliza: 3, preguntas: [], pedido: { test: 20, desarrollo: 3, nivel: 'medio-alto', notas: '' },
     });
     ir(`#/examen/${ex.id}`);
@@ -78,7 +78,7 @@ export function vistaExamenes() {
   const guardarPl = diferido(async () => {
     const fd = new FormData(fp);
     const reg = D.uno('plantillaExamen') || { tipo: 'plantillaExamen' };
-    for (const k of ['centro', 'ciclo', 'profesor', 'instrucciones']) reg[k] = fd.get(k);
+    for (const k of ['centro', 'ciclo', 'instrucciones']) reg[k] = fd.get(k);
     await D.guardar(reg);
     $('#g-plantilla').textContent = 'Guardado.';
   }, 600);
@@ -122,6 +122,8 @@ export function textoPeticion(ex) {
     ...(ped.notas ? ['', `Indicaciones: ${ped.notas}`] : []),
     '',
     'Devuélvelo en el formato JSON de DIACLASHOM ("diaclashom": "examen"), con RA, CE y nivel en cada pregunta.',
+    ...((ex.material || []).length ? ['', `MATERIAL DE CLASE (${ex.material.length} archivo${ex.material.length > 1 ? 's' : ''}, texto sacado en la app):`,
+      ...ex.material.map((a) => `\n===== ${a.nombre} =====\n${a.texto}`)] : []),
   ].join('\n');
 }
 
@@ -138,6 +140,12 @@ function textoCambio(ex, n, que) {
     'Pregunta actual:',
     json,
   ].join('\n');
+}
+
+// Para verla en pantalla: sin el material entero.
+function recorte(t) {
+  const i = t.indexOf('MATERIAL DE CLASE (');
+  return i < 0 ? t : `${t.slice(0, i)}MATERIAL DE CLASE: ${t.length - i > 1000 ? `${Math.round((t.length - i) / 1000)} mil caracteres` : ''} (va completo al copiar o guardar)`;
 }
 
 // ---------- Ficha del examen ----------
@@ -166,11 +174,8 @@ export function vistaExamen(id, q = {}) {
     <details class="tarjeta plegable" ${ex.preguntas.length ? '' : 'open'}>
       <summary>Datos del examen</summary>
       <form class="formulario" id="f-datos" autocomplete="off">
-        <label class="campo"><span>Título (sale en la portada)</span><input name="titulo" value="${esc(ex.titulo || '')}"></label>
-        <div class="rejilla-2">
-          <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(ex.fecha || '')}"></label>
-          <label class="campo"><span>Duración</span><input name="duracion" value="${esc(ex.duracion || '')}" placeholder="Ej.: 55 minutos"></label>
-        </div>
+        <label class="campo"><span>Título (primera línea de la portada)</span><input name="titulo" value="${esc(ex.titulo || '')}"></label>
+        <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(ex.fecha || '')}"></label>
         <div class="rejilla-2">
           <label class="campo"><span>Puntos del test</span><input type="number" name="puntosTest" min="0" max="10" step="0.5" value="${esc(ex.puntosTest ?? 6)}"></label>
           <label class="campo"><span>Cada error del test</span><select name="penaliza">${[[3, 'Resta 1/3'], [4, 'Resta 1/4'], [0, 'No resta']].map(([v, t]) => `<option value="${v}" ${Number(ex.penaliza ?? 3) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -188,17 +193,25 @@ export function vistaExamen(id, q = {}) {
       ${Array.isArray(ex.cesObjetivo) ? '<button class="boton secundario" type="button" id="b-ce-defecto">Volver a los CE de la programación</button>' : ''}
     </details>
 
-    <h2>1 · Pedir las preguntas a Claude</h2>
+    <h2>1 · Material y preguntas</h2>
     <div class="tarjeta formulario">
+      <div class="campo"><span>Material de clase (Word .docx o PDF)</span>
+        ${(ex.material || []).length ? `<ul class="lista material">${ex.material.map((a, k) => `<li><span class="crece">${esc(a.nombre)}<span class="sub">${a.paginas ? `${a.paginas} págs. · ` : ''}${Math.round(a.caracteres / 1000)} mil caracteres</span></span><button type="button" class="enlace" data-quitar-mat="${k}">Quitar</button></li>`).join('')}</ul>` : '<p class="ayuda" style="margin:0 0 6px">Añade los temas que entran. La app saca el texto aquí mismo y lo mete en la petición; los archivos no se suben a ningún sitio.</p>'}
+        <label class="boton secundario archivo">Añadir archivos<input type="file" id="i-material" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden></label>
+        <p class="ayuda" id="a-material" style="margin:6px 0 0"></p>
+      </div>
       <div class="rejilla-2">
         <label class="campo"><span>Tipo test</span><input type="number" min="0" max="60" data-pedido="test" value="${esc(ex.pedido.test ?? 20)}"></label>
         <label class="campo"><span>Desarrollo</span><input type="number" min="0" max="10" data-pedido="desarrollo" value="${esc(ex.pedido.desarrollo ?? 3)}"></label>
       </div>
       <label class="campo"><span>Nivel</span><select data-pedido="nivel">${['medio', 'medio-alto', 'alto'].map((n) => `<option ${(ex.pedido.nivel || 'medio-alto') === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="campo"><span>Indicaciones (opcional)</span><textarea data-pedido="notas" rows="2" placeholder="Ej.: solo UT1 y UT2; incluye un caso práctico en desarrollo">${esc(ex.pedido.notas || '')}</textarea></label>
-      <button class="boton" type="button" id="b-pedir">Copiar la petición</button>
-      <p class="ayuda" id="a-pedir" style="margin:6px 0 0">Pégala en el chat del proyecto DIACLASHOM. El material de clase (Word o PDF) súbelo al proyecto o adjúntalo en el chat.</p>
-      <details><summary class="sub">Ver la petición</summary><pre class="peticion" id="t-pedir">${esc(textoPeticion(ex))}</pre></details>
+      <div class="botones dos">
+        <button class="boton" type="button" id="b-pedir">Copiar la petición</button>
+        <button class="boton secundario" type="button" id="b-pedir-archivo">Guardar como archivo</button>
+      </div>
+      <p class="ayuda" id="a-pedir" style="margin:6px 0 0">Pégala en el chat del proyecto DIACLASHOM o adjunta el archivo. ${(ex.material || []).length ? 'Lleva dentro el texto del material.' : 'Sin material añadido, usaré el que tengas subido al proyecto.'}</p>
+      <details><summary class="sub">Ver la petición</summary><pre class="peticion" id="t-pedir">${esc(recorte(textoPeticion(ex)))}</pre></details>
     </div>
 
     <h2>2 · Pegar lo que te dé Claude</h2>
@@ -252,10 +265,28 @@ export function vistaExamen(id, q = {}) {
   $$('[data-pedido]').forEach((inp) => inp.addEventListener('input', () => {
     const k = inp.dataset.pedido;
     ex.pedido[k] = inp.type === 'number' ? Number(inp.value) : inp.value;
-    $('#t-pedir').textContent = textoPeticion(ex);
+    $('#t-pedir').textContent = recorte(textoPeticion(ex));
     guardar();
   }));
   $('#b-pedir').addEventListener('click', () => copiar(textoPeticion(ex), $('#a-pedir')));
+  $('#b-pedir-archivo').addEventListener('click', () => descargar(new Blob([textoPeticion(ex)], { type: 'text/plain;charset=utf-8' }), `Petición - ${nombreArchivo(ex)}.txt`));
+  $('#i-material').addEventListener('change', async (e) => {
+    const av = $('#a-material');
+    const archivos = [...e.target.files];
+    ex.material = ex.material || [];
+    const fallos = [];
+    for (const [k, f] of archivos.entries()) {
+      av.textContent = `Leyendo ${f.name} (${k + 1} de ${archivos.length})…`;
+      try {
+        const r = await extraerTexto(f);
+        ex.material = ex.material.filter((a) => a.nombre !== r.nombre);
+        ex.material.push(r);
+      } catch (err) { fallos.push(err.message); }
+    }
+    repintar();
+    if (fallos.length) $('#a-material').innerHTML = `<span class="vencido">${fallos.map(esc).join('<br>')}</span>`;
+  });
+  $$('[data-quitar-mat]').forEach((b) => b.addEventListener('click', () => { ex.material.splice(Number(b.dataset.quitarMat), 1); repintar(); }));
 
   // Importar
   $$('[data-importar]').forEach((b) => b.addEventListener('click', () => {

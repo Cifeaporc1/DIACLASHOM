@@ -14,41 +14,49 @@ const GRIS = 'F2F2F2';
 
 // ---------- Datos comunes ----------
 
+const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+// «12 de DICIEMBRE de 2.026», como en la plantilla de Luis
+export function fechaPortada(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} de ${MESES[m - 1]} de ${String(y).replace(/^(\d)(\d{3})$/, '$1.$2')}`;
+}
+
+export function tituloPorDefecto(clase, ev) {
+  return { parcial: `Examen ${ev}ª evaluación`, recuperacion: `Examen recuperación ${ev}ª evaluación`, final: 'Examen final ordinaria', extraordinaria: 'Examen 2ª final ordinaria' }[clase] || 'Examen';
+}
+
 export function datosPortada(ex, ctx) {
   const pt = puntuacion(ex);
   const pl = ctx.plantilla || {};
-  const filas = [
-    ['Módulo', `${ctx.modulo.codigo} ${ctx.modulo.sigla || ''} · ${ctx.modulo.nombre}`],
-    ['Curso y grupo', ctx.grupo?.nombre || ''],
-    ['Evaluación', ex.clase === 'final' || ex.clase === 'extraordinaria' ? TIPOS_EXAMEN[ex.clase] : `${ex.ev}.ª evaluación${ex.clase === 'recuperacion' ? ' · recuperación' : ''}`],
-    ['Fecha', fechaLarga(ex.fecha)],
-    ['Duración', ex.duracion || ''],
-    ...(pl.profesor ? [['Profesor', pl.profesor]] : []),
-  ].filter(([, v]) => v);
-  const instr = [];
-  if (pt.nTest) instr.push(`${pt.nTest} preguntas tipo test (${num(pt.puntosTest)} puntos). Una sola respuesta correcta: márcala con una X en la tablilla. Cada acierto suma ${num(pt.porTest)}${pt.resta ? `; cada error resta ${num(pt.resta)} (1/${pt.penaliza} de pregunta)` : ''}; en blanco no puntúa.`);
-  if (pt.nDes) instr.push(`${pt.nDes} pregunta${pt.nDes > 1 ? 's' : ''} de desarrollo (${num(pt.puntosDes.reduce((a, b) => a + b, 0))} puntos). Contesta en el espacio de cada pregunta; junto a cada una va su puntuación.`);
-  for (const l of String(pl.instrucciones || '').split('\n').map((s) => s.trim()).filter(Boolean)) instr.push(l);
+  const curso = (ctx.grupo?.nombre || '').match(/^(\d)/)?.[1];
+  const avisos = [];
+  if (pt.nTest) avisos.push('Sólo se corregirán las respuestas de la siguiente tabla.');
+  if (pt.nTest) avisos.push(pt.penaliza ? `Cada ${pt.penaliza} mal quita 1 bien. Las no contestadas NO se consideran mal` : 'Las respuestas mal no restan. Las no contestadas NO se consideran mal');
+  if (pt.nDes) avisos.push('Las preguntas de desarrollo (casillas sombreadas) se contestan en su hoja.');
+  for (const l of String(pl.instrucciones || '').split('\n').map((x) => x.trim()).filter(Boolean)) avisos.push(l);
   return {
-    centro: pl.centro || 'CIFEA de Lorca',
-    ciclo: pl.ciclo || 'CFGS Ganadería y Asistencia en Sanidad Animal',
-    titulo: ex.titulo || `Examen · ${TIPOS_EXAMEN[ex.clase] || ''}`,
-    filas, instr, pt,
+    cabecera: [
+      (ex.titulo || tituloPorDefecto(ex.clase, ex.ev)).toUpperCase(),
+      ...String(pl.ciclo || 'CICLO FORMATIVO DE GRADO SUPERIOR\nTÉCNICO SUPERIOR EN GANADERÍA Y ASISTENCIA EN SANIDAD ANIMAL.').split('\n').map((x) => x.trim()).filter(Boolean),
+      curso ? `MÓDULO DE ${curso}º` : 'MÓDULO',
+      String(ctx.modulo.nombre || '').toUpperCase(),
+    ],
+    lugarFecha: `${pl.centro || 'C.I.F.E.A. Lorca'} ${fechaPortada(ex.fecha)}`.trim(),
+    titulo: ex.titulo || tituloPorDefecto(ex.clase, ex.ev),
+    avisos, pt,
   };
 }
 
-// Reparto de la tablilla en bloques de columnas, para que quepa en una página.
+// Tablilla: filas de 10 números con una casilla debajo para la letra. Primero el test y, a continuación,
+// las de desarrollo (sombreadas) para que el profesor marque si están bien o mal.
 export function disposicionTablilla(ex) {
   const ps = ex.preguntas || [];
   const nT = ps.filter((q) => q.tipo === 'test').length;
-  const nD = ps.length - nT;
-  const bloques = Math.max(1, Math.min(3, Math.ceil(Math.max(nT, 1) / 15)));
-  const filasT = Math.ceil(nT / bloques);
-  const filasD = Math.ceil(nD / bloques);
-  const celdaN = (k) => (k < nT ? k + 1 : null);
-  const test = Array.from({ length: filasT }, (_, r) => Array.from({ length: bloques }, (_, b) => { const k = b * filasT + r; return k < nT ? celdaN(k) : null; }));
-  const des = Array.from({ length: filasD }, (_, r) => Array.from({ length: bloques }, (_, b) => { const k = b * filasD + r; return k < nD ? nT + k + 1 : null; }));
-  return { bloques, test, des, nT, nD };
+  const total = ps.length;
+  const filas = [];
+  for (let i = 0; i < Math.ceil(total / 10); i++) filas.push(Array.from({ length: 10 }, (_, k) => (i * 10 + k < total ? i * 10 + k + 1 : null)));
+  return { filas, nT, nD: total - nT };
 }
 
 function lineasDesarrollo(puntos) { return Math.max(6, Math.min(18, Math.round(Number(puntos || 1) * 5))); }
@@ -60,36 +68,15 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
   const ps = ex.preguntas || [];
   const cuerpo = [];
 
-  // 1. Portada
-  cuerpo.push(p([run(d.centro, { b: true, tam: 14 })], { centro: true, despues: 2 }));
-  cuerpo.push(p([run(d.ciclo, { tam: 11, color: '404040' })], { centro: true, despues: 30 }));
-  cuerpo.push(p([run(d.titulo, { b: true, tam: 22 })], { centro: true, despues: 4 }));
-  if (soluciones) cuerpo.push(p([run('MODELO CORREGIDO · solo para el profesor', { b: true, tam: 11, color: 'C00000' })], { centro: true, despues: 12 }));
-  cuerpo.push(p('', { despues: 12 }));
-  cuerpo.push(tabla(d.filas.map(([k, v]) => [{ c: p([run(k, { b: true })], { despues: 0 }), ancho: 4.5, sombra: GRIS }, { c: p(v, { despues: 0 }), ancho: 12.3 }]), { anchos: [4.5, 12.3], alto: 0.8 }));
-  cuerpo.push(p('', { despues: 16 }));
-  cuerpo.push(tabla([
-    [{ c: p([run('Apellidos y nombre', { b: true })], { despues: 0 }), ancho: 4.5, sombra: GRIS }, { c: p(''), ancho: 8.3 }, { c: p([run('Nota', { b: true })], { centro: true, despues: 0 }), ancho: 1.6, sombra: GRIS }, { c: p(''), ancho: 2.4 }],
-  ], { anchos: [4.5, 8.3, 1.6, 2.4], alto: 1.4 }));
-  cuerpo.push(p('', { despues: 16 }));
-  cuerpo.push(p([run('Instrucciones', { b: true, tam: 12 })], { despues: 4 }));
-  d.instr.forEach((t) => cuerpo.push(p([run('•  '), run(t)], { sangria: 0.6, colgante: 0.4, despues: 4, justificado: true })));
-
-  // 2. Tablilla
-  cuerpo.push(p([run('Tablilla de respuestas', { b: true, tam: 14 })], { saltoAntes: true, despues: 4 }));
-  cuerpo.push(p([run(soluciones ? 'Soluciones del test en verde. Las de desarrollo (tono azul) son para marcar al corregir.' : 'Marca con una X la respuesta de cada pregunta tipo test. Las casillas en azul son para el profesor.', { tam: 9, color: '595959' })], { despues: 8 }));
+  // 1. Portada y tablilla (una sola página, como la plantilla)
+  d.cabecera.forEach((t, k) => cuerpo.push(p([run(t, { b: true })], { centro: true, despues: 4, antes: k ? 0 : 0 })));
+  if (soluciones) cuerpo.push(p([run('MODELO CORREGIDO · solo para el profesor', { b: true, color: 'C00000' })], { centro: true, despues: 0, antes: 6 }));
+  cuerpo.push(p([run(d.lugarFecha, { b: true })], { centro: true, antes: 18, despues: 18 }));
+  cuerpo.push(p([run('Nombre y apellidos: ', { b: true }), run('_'.repeat(42), { b: true })], { centro: true, despues: 18 }));
+  d.avisos.forEach((t) => cuerpo.push(p([run(t, { b: true, u: true })], { centro: true, despues: 14 })));
+  cuerpo.push(p('', { despues: 6 }));
   cuerpo.push(tablillaWord(ex, soluciones));
-  cuerpo.push(p('', { despues: 10 }));
   const pt = d.pt;
-  const resumen = [
-    ...(pt.nTest ? [['Aciertos', 1.8], ['Errores', 1.8], ['En blanco', 1.8], ['Nota test', 1.8]] : []),
-    ...(pt.nDes ? [['Desarrollo', 1.8]] : []),
-    ['NOTA', 1.8],
-  ];
-  cuerpo.push(tabla([
-    resumen.map(([t, a]) => ({ c: p([run(t, { b: true, tam: 9 })], { centro: true, despues: 0 }), ancho: a, sombra: GRIS })),
-    resumen.map(([, a]) => ({ c: p(''), ancho: a })),
-  ], { anchos: resumen.map(([, a]) => a), alto: 0.8, centro: true }));
 
   // 3. Preguntas
   let primera = true;
@@ -129,7 +116,7 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
   if (informe) cuerpo.push(...informeWord(ex, ctx));
 
   const pie = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ''} · ${d.titulo}${soluciones ? ' · CORREGIDO' : ''}`;
-  return documento(cuerpo.join(''), { titulo: d.titulo, pie });
+  return documento(cuerpo.join(''), { titulo: d.titulo, pie, fuente: 'Arial' });
 }
 
 function etiquetaPregunta(q, ctx) {
@@ -140,50 +127,22 @@ function etiquetaPregunta(q, ctx) {
 function tablillaWord(ex, soluciones) {
   const t = disposicionTablilla(ex);
   const ps = ex.preguntas || [];
-  const sep = { c: p(''), ancho: 0.5, sinBordes: true };
-  const anchos = [];
-  for (let b = 0; b < t.bloques; b++) { if (b) anchos.push(0.5); anchos.push(1.1, 1, 1, 1, 1); }
+  const A = 1.65;
   const filas = [];
-  if (t.nT) {
-    const cab = [];
-    for (let b = 0; b < t.bloques; b++) {
-      if (b) cab.push(sep);
-      cab.push({ c: p([run('Nº', { b: true, tam: 9 })], { centro: true, despues: 0 }), ancho: 1.1, sombra: GRIS }, ...LETRAS.map((l) => ({ c: p([run(l, { b: true, tam: 9 })], { centro: true, despues: 0 }), ancho: 1, sombra: GRIS })));
-    }
-    filas.push(cab);
-    for (const fila of t.test) {
-      const r = [];
-      fila.forEach((n, b) => {
-        if (b) r.push(sep);
-        if (!n) { r.push({ c: p(''), ancho: 1.1, sinBordes: true }, ...LETRAS.map(() => ({ c: p(''), ancho: 1, sinBordes: true }))); return; }
-        const q = ps[n - 1];
-        r.push({ c: p([run(String(n), { b: true, tam: 10 })], { centro: true, despues: 0 }), ancho: 1.1, sombra: GRIS });
-        LETRAS.forEach((l, k) => {
-          const bien = soluciones && q.correcta === k;
-          r.push({ c: p(bien ? [run('X', { b: true, color: '006100' })] : '', { centro: true, despues: 0 }), ancho: 1, sombra: bien ? VERDE : undefined });
-        });
-      });
-      filas.push(r);
-    }
+  for (const fila of t.filas) {
+    const lado = (k) => ({ left: k === 0 ? 'gruesa' : 'discontinua', right: k === 9 ? 'gruesa' : 'discontinua' });
+    filas.push(fila.map((n, k) => {
+      const des = n && n > t.nT;
+      return { c: p(n ? [run(String(n), { b: true, i: true, u: true })] : '', { centro: true, despues: 0 }), ancho: A, sombra: des ? TONO_DES : undefined, bordes: { top: 'gruesa', bottom: 'discontinua', ...lado(k) } };
+    }));
+    filas.push(fila.map((n, k) => {
+      const des = n && n > t.nT;
+      const q = n ? ps[n - 1] : null;
+      const letra = soluciones && q?.tipo === 'test' ? LETRAS[q.correcta] : '';
+      return { c: p(letra ? [run(letra, { b: true, color: '006100', tam: 12 })] : '', { centro: true, despues: 0 }), ancho: A, sombra: letra ? VERDE : des ? TONO_DES : undefined, bordes: { top: 'discontinua', bottom: 'gruesa', ...lado(k) } };
+    }));
   }
-  if (t.nD) {
-    const cab = [];
-    for (let b = 0; b < t.bloques; b++) {
-      if (b) cab.push(sep);
-      cab.push({ c: p([run('Nº', { b: true, tam: 9 })], { centro: true, despues: 0 }), ancho: 1.1, sombra: TONO_DES }, { c: p([run('Correcta', { b: true, tam: 8 })], { centro: true, despues: 0 }), ancho: 2, span: 2, sombra: TONO_DES }, { c: p([run('Incorrecta', { b: true, tam: 8 })], { centro: true, despues: 0 }), ancho: 2, span: 2, sombra: TONO_DES });
-    }
-    filas.push(cab);
-    for (const fila of t.des) {
-      const r = [];
-      fila.forEach((n, b) => {
-        if (b) r.push(sep);
-        if (!n) { r.push({ c: p(''), ancho: 1.1, sinBordes: true }, { c: p(''), ancho: 2, span: 2, sinBordes: true }, { c: p(''), ancho: 2, span: 2, sinBordes: true }); return; }
-        r.push({ c: p([run(String(n), { b: true, tam: 10 })], { centro: true, despues: 0 }), ancho: 1.1, sombra: TONO_DES }, { c: p(''), ancho: 2, span: 2, sombra: TONO_DES }, { c: p(''), ancho: 2, span: 2, sombra: TONO_DES });
-      });
-      filas.push(r);
-    }
-  }
-  return tabla(filas, { anchos, alto: 0.62, centro: true });
+  return tabla(filas, { anchos: Array(10).fill(A), alto: 0.8, centro: true });
 }
 
 function informeWord(ex, ctx) {
@@ -219,14 +178,7 @@ export function htmlImprimir(ex, ctx) {
   const t = disposicionTablilla(ex);
   const ps = ex.preguntas || [];
   const pt = d.pt;
-  const bloque = (fila, des) => fila.map((n, b) => {
-    const sep = b ? '<td class="sep"></td>' : '';
-    if (!n) return `${sep}<td class="vacia"></td>${des ? '<td class="vacia" colspan="2"></td><td class="vacia" colspan="2"></td>' : '<td class="vacia"></td>'.repeat(4)}`;
-    return des ? `${sep}<td class="n des">${n}</td><td class="des" colspan="2"></td><td class="des" colspan="2"></td>` : `${sep}<td class="n">${n}</td>${'<td></td>'.repeat(4)}`;
-  }).join('');
-  const cabT = Array.from({ length: t.bloques }, (_, b) => `${b ? '<th class="sep"></th>' : ''}<th>Nº</th>${LETRAS.map((l) => `<th>${l}</th>`).join('')}`).join('');
-  const cabD = Array.from({ length: t.bloques }, (_, b) => `${b ? '<th class="sep"></th>' : ''}<th class="des">Nº</th><th class="des" colspan="2">Correcta</th><th class="des" colspan="2">Incorrecta</th>`).join('');
-  const resumen = [...(pt.nTest ? ['Aciertos', 'Errores', 'En blanco', 'Nota test'] : []), ...(pt.nDes ? ['Desarrollo'] : []), 'NOTA'];
+  const tablilla = t.filas.map((fila) => `<tr class="nums">${fila.map((n) => `<td class="${n && n > t.nT ? 'des' : ''}">${n || ''}</td>`).join('')}</tr><tr class="resp">${fila.map((n) => `<td class="${n && n > t.nT ? 'des' : ''}"></td>`).join('')}</tr>`).join('');
   let preguntas = '';
   ps.forEach((q, i) => {
     const n = i + 1;
@@ -241,20 +193,11 @@ export function htmlImprimir(ex, ctx) {
   });
   return `<article class="examen-impreso">
     <section class="portada">
-      <p class="centro">${h(d.centro)}</p><p class="ciclo">${h(d.ciclo)}</p>
-      <h1>${h(d.titulo)}</h1>
-      <table class="t-datos">${d.filas.map(([k, v]) => `<tr><th>${h(k)}</th><td>${h(v)}</td></tr>`).join('')}</table>
-      <table class="alumno"><tr><th>Apellidos y nombre</th><td></td><th>Nota</th><td class="nota"></td></tr></table>
-      <h3>Instrucciones</h3><ul>${d.instr.map((x) => `<li>${h(x)}</li>`).join('')}</ul>
-    </section>
-    <section class="tablilla salto">
-      <h2>Tablilla de respuestas</h2>
-      <p class="nota-pt">Marca con una X la respuesta de cada pregunta tipo test. Las casillas en azul son para el profesor.</p>
-      <table class="rejilla">
-        ${t.nT ? `<tr>${cabT}</tr>${t.test.map((f) => `<tr>${bloque(f, false)}</tr>`).join('')}` : ''}
-        ${t.nD ? `<tr>${cabD}</tr>${t.des.map((f) => `<tr>${bloque(f, true)}</tr>`).join('')}` : ''}
-      </table>
-      <table class="resumen"><tr>${resumen.map((r) => `<th>${r}</th>`).join('')}</tr><tr>${resumen.map(() => '<td></td>').join('')}</tr></table>
+      ${d.cabecera.map((c) => `<p class="cab">${h(c)}</p>`).join('')}
+      <p class="lugar">${h(d.lugarFecha)}</p>
+      <p class="nombre">Nombre y apellidos: <span class="raya"></span></p>
+      ${d.avisos.map((a) => `<p class="aviso">${h(a)}</p>`).join('')}
+      <table class="tablilla-l">${tablilla}</table>
     </section>
     ${preguntas}
   </article>`;

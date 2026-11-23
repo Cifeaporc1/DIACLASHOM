@@ -68,13 +68,15 @@ export function p(contenido, o = {}) {
   return `<w:p><w:pPr>${pr}</w:pPr>${runs}</w:p>`;
 }
 
-// Celda: { c: contenido (párrafos), ancho (cm), sombra, span, vcentro }
+const LINEAS = { gruesa: 'w:val="single" w:sz="18"', fina: 'w:val="single" w:sz="4"', discontinua: 'w:val="dashed" w:sz="4"', no: 'w:val="nil"' };
+// Celda: { c: contenido (párrafos), ancho (cm), sombra, span, bordes: { top, bottom, left, right: 'gruesa' | 'fina' | 'discontinua' | 'no' } }
 function celda(c) {
   const pr = [
     c.ancho ? `<w:tcW w:w="${Math.round(c.ancho * 567)}" w:type="dxa"/>` : '',
     c.span > 1 ? `<w:gridSpan w:val="${c.span}"/>` : '',
     c.sombra ? `<w:shd w:val="clear" w:color="auto" w:fill="${c.sombra}"/>` : '',
     c.sinBordes ? '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>' : '',
+    c.bordes ? `<w:tcBorders>${['top', 'left', 'bottom', 'right'].filter((k) => c.bordes[k]).map((k) => `<w:${k} ${LINEAS[c.bordes[k]]} w:space="0" w:color="000000"/>`).join('')}</w:tcBorders>` : '',
     '<w:vAlign w:val="center"/>',
   ].join('');
   const cont = Array.isArray(c.c) ? c.c.join('') : (c.c || p(''));
@@ -91,13 +93,13 @@ export function tabla(filas, o = {}) {
   return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>${o.centro ? '<w:jc w:val="center"/>' : ''}${bordes}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${filasXML}</w:tbl>`;
 }
 
-export function documento(cuerpo, { titulo = 'Documento', pie = '' } = {}) {
+export function documento(cuerpo, { titulo = 'Documento', pie = '', fuente = 'Calibri' } = {}) {
   const docXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${cuerpo}<w:sectPr>${pie ? '<w:footerReference w:type="default" r:id="rPie"/>' : ''}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const pieXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run(pie, { tam: 8, color: '7F7F7F' })}<w:r><w:rPr><w:sz w:val="16"/><w:color w:val="7F7F7F"/></w:rPr><w:t xml:space="preserve"> · Página </w:t></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="7F7F7F"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="7F7F7F"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="7F7F7F"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="7F7F7F"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="7F7F7F"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
   const estilos = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="es-ES"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${fuente}" w:hAnsi="${fuente}" w:eastAsia="${fuente}" w:cs="${fuente}"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="es-ES"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
   return zip([
     ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`],
