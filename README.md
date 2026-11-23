@@ -73,4 +73,5 @@ La dirección iCal secreta se guarda cifrada como un registro más. La app la en
 - **0.13.0:** portada y tablilla con el estilo de la plantilla de Luis (una página: datos centrados en Arial, «Cada 3 mal quita 1 bien», tablilla de 10 en 10 con casilla para la letra; desarrollo sombreado a continuación). Material de clase en la app: se añaden Word (.docx) y PDF al examen, la app saca el texto y lo mete en la petición (copiar o guardar como archivo).
 - **0.13.1:** las respuestas correctas del test no siguen ningún patrón: al importar se recolocan las opciones (sin tres iguales seguidas, sin escaleras y con las cuatro letras repartidas); botón para recolocarlas de nuevo y secuencia de correctas a la vista.
 - **0.13.2:** petición con la sigla del módulo.
-- **0.13.3 (actual):** importar las preguntas desde un archivo .json, además de pegándolas.
+- **0.13.3:** importar las preguntas desde un archivo .json, además de pegándolas.
+- **0.13.4 (actual):** el reparto de respuestas correctas sin patrón funciona también con exámenes largos (80 preguntas o más); «días anteriores» ya no bloquea una pregunta.

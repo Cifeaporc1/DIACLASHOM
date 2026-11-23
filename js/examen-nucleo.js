@@ -120,7 +120,7 @@ export function normalizarPregunta(p, modulo) {
 // de cada pregunta al azar, con las cuatro letras más o menos igual de usadas, sin tres seguidas iguales
 // y sin tramos en escalera (A-B-C o D-C-B). Las opciones «todas/ninguna de las anteriores» no se mueven.
 
-const FIJA = /anteriores|ninguna de las|todas las (respuestas|opciones)|ambas son/i;
+const FIJA = /^\s*(todas|ninguna|ambas)\b.*\b(anteriores|correctas|incorrectas|opciones|respuestas)\b|\b(todas|ninguna) de las (anteriores|opciones|respuestas)\b/i;
 export const opcionesFijas = (q) => q.opciones.some((o) => FIJA.test(o));
 
 function tienePatron(sec) {
@@ -134,14 +134,36 @@ function tienePatron(sec) {
 }
 
 // Secuencia de letras correctas (0-3) para n preguntas; «fijas» indica posiciones que no se pueden cambiar.
+// Se construye letra a letra (con reinicio si se atasca), así funciona igual con 20 que con 100 preguntas.
 export function secuenciaSinPatron(n, fijas = [], azar = Math.random) {
-  for (let intento = 0; intento < 5000; intento++) {
-    const base = Array.from({ length: n }, (_, i) => i % 4);
-    for (let i = n - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [base[i], base[j]] = [base[j], base[i]]; }
-    fijas.forEach((v, i) => { if (v !== undefined && v !== null) base[i] = v; });
-    if (!tienePatron(base) || intento === 4999) return base;
+  const fija = (i) => fijas[i] !== undefined && fijas[i] !== null;
+  for (let intento = 0; intento < 500; intento++) {
+    const quedan = [0, 1, 2, 3].map((l) => Math.ceil((n - l) / 4));
+    for (let i = 0; i < n; i++) if (fija(i)) quedan[fijas[i]] = Math.max(0, quedan[fijas[i]] - 1);
+    const sec = [];
+    let atasco = false;
+    for (let i = 0; i < n && !atasco; i++) {
+      if (fija(i)) { sec.push(fijas[i]); continue; }
+      const validas = [0, 1, 2, 3].filter((l) => quedan[l] > 0 && !tienePatron([...sec.slice(-2), l]));
+      if (!validas.length) { atasco = true; break; }
+      // Más probable la letra a la que le quedan más usos, para acabar con las cuatro repartidas
+      const total = validas.reduce((a, l) => a + quedan[l], 0);
+      let r = azar() * total;
+      let elegida = validas[validas.length - 1];
+      for (const l of validas) { if ((r -= quedan[l]) < 0) { elegida = l; break; } }
+      sec.push(elegida);
+      quedan[elegida]--;
+    }
+    if (!atasco && !tienePatron(sec)) return sec;
   }
-  return [];
+  // Muy improbable: sin repartir del todo, pero sin patrón
+  const sec = [];
+  for (let i = 0; i < n; i++) {
+    if (fija(i)) { sec.push(fijas[i]); continue; }
+    const v = [0, 1, 2, 3].filter((l) => !tienePatron([...sec.slice(-2), l]));
+    sec.push(v[Math.floor(azar() * v.length)]);
+  }
+  return sec;
 }
 
 function moverCorrecta(q, destino, azar) {

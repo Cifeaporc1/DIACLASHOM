@@ -64,4 +64,13 @@ const previas = imp2.preguntas.map((q) => ({ ...q }));
 const cambio = X.aplicarImportacion({ preguntas: previas }, { preguntas: [{ ...enOrden[0], n: 4, enunciado: 'nueva' }] }, m79);
 ok('al sustituir una, las demás no se tocan', cambio.preguntas.filter((_, i) => i !== 3).map((q) => q.opciones.join()), previas.filter((_, i) => i !== 3).map((q) => q.opciones.join()));
 
+ok('«días anteriores» no deja fija la pregunta', X.opcionesFijas({ opciones: ['Sin IDTB en los 42 días anteriores', 'b', 'c', 'd'] }), false);
+ok('«Ninguna de las anteriores» sí', X.opcionesFijas({ opciones: ['a', 'b', 'c', 'Ninguna de las anteriores'] }), true);
+ok('«Ambas son correctas» sí', X.opcionesFijas({ opciones: ['a', 'b', 'c', 'Ambas son correctas'] }), true);
+let malos80 = 0; let des80 = 0;
+for (let k = 0; k < 300; k++) { const sq = X.secuenciaSinPatron(80); if (patron(sq)) malos80++; const c = [0, 1, 2, 3].map((l) => sq.filter((v) => v === l).length); if (Math.max(...c) - Math.min(...c) > 1) des80++; }
+ok('300 exámenes de 80: ninguno con patrón', malos80, 0);
+ok('300 exámenes de 80: letras repartidas', des80, 0);
+let malos7 = 0; for (let k = 0; k < 300; k++) if (patron(X.secuenciaSinPatron(7))) malos7++;
+ok('exámenes cortos (7): sin patrón', malos7, 0);
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');
