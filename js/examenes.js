@@ -217,6 +217,7 @@ export function vistaExamen(id, q = {}) {
     <h2>2 · Pegar lo que te dé Claude</h2>
     <div class="tarjeta formulario">
       <textarea id="t-importar" rows="4" placeholder="Pega aquí el bloque entero que te he dado"></textarea>
+      <label class="boton secundario archivo">O cargar el archivo (.json)<input type="file" id="i-importar" accept=".json,.txt,application/json,text/plain" hidden></label>
       <div class="botones dos">
         <button class="boton" type="button" data-importar="${ex.preguntas.length ? 'añadir' : 'todo'}">${ex.preguntas.length ? 'Añadir o cambiar' : 'Importar'}</button>
         ${ex.preguntas.length ? '<button class="boton secundario" type="button" data-importar="todo">Sustituir todas</button>' : ''}
@@ -295,6 +296,12 @@ export function vistaExamen(id, q = {}) {
   $$('[data-quitar-mat]').forEach((b) => b.addEventListener('click', () => { ex.material.splice(Number(b.dataset.quitarMat), 1); repintar(); }));
 
   // Importar
+  $('#i-importar').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $('#t-importar').value = await f.text();
+    $('#a-importar').textContent = `Cargado «${f.name}». Pulsa ${ex.preguntas.length ? '«Añadir o cambiar» o «Sustituir todas»' : '«Importar»'}.`;
+  });
   $$('[data-importar]').forEach((b) => b.addEventListener('click', () => {
     const av = $('#a-importar');
     try {
