@@ -75,4 +75,5 @@ La dirección iCal secreta se guarda cifrada como un registro más. La app la en
 - **0.13.2:** petición con la sigla del módulo.
 - **0.13.3:** importar las preguntas desde un archivo .json, además de pegándolas.
 - **0.13.4:** el reparto de respuestas correctas sin patrón funciona también con exámenes largos (80 preguntas o más); «días anteriores» ya no bloquea una pregunta.
-- **0.14.0 (actual):** examen solo de test: siempre sobre 10 con la fórmula (A − E/3) × 10 / N, impresa en pequeño en la portada; con test y desarrollo, Luis fija al pedir las preguntas los puntos de cada parte. La petición recuerda no preguntar por nombres o números de leyes ni escribir «según los apuntes».
+- **0.14.0:** examen solo de test: siempre sobre 10 con la fórmula (A − E/3) × 10 / N, impresa en pequeño en la portada; con test y desarrollo, Luis fija al pedir las preguntas los puntos de cada parte. La petición recuerda no preguntar por nombres o números de leyes ni escribir «según los apuntes».
+- **0.14.1 (actual):** PDF para imprimir sin fecha, hora, dirección ni número de página del navegador (página sin márgenes); solo un encabezado propio con el módulo y la evaluación en cada hoja.

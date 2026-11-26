@@ -590,7 +590,7 @@ table.tabla-informe th, table.tabla-informe td { border-bottom: 1px solid var(--
 /* Impresión del examen (PDF): solo se imprime el examen */
 #imprimir { display: none; }
 @media print {
-  @page { size: A4; margin: 18mm 18mm 16mm; }
+  @page { size: A4; margin: 0; }
   html, body.imprimiendo { background: #fff !important; }
   body.imprimiendo > *:not(#imprimir) { display: none !important; }
   body.imprimiendo #imprimir { display: block; }
@@ -653,3 +653,9 @@ ul.lista.material li { display: flex; align-items: center; gap: 8px; padding: 6p
 ul.lista.material .sub { display: block; }
 p.secuencia { font: 700 1rem/1.6 ui-monospace, monospace; letter-spacing: 0.08em; margin: 0 0 10px; word-break: break-word; }
 .examen-impreso .portada .formula { text-align: center; font-size: 8pt; color: #404040; margin: -8px 0 10px; }
+
+/* Hoja impresa: márgenes y encabezado propios (la página no tiene márgenes, así no salen fecha, hora ni pie del navegador) */
+table.hoja-impresa { width: 100%; border-collapse: collapse; }
+table.hoja-impresa > thead > tr > td, table.hoja-impresa > tfoot > tr > td, table.hoja-impresa > tbody > tr > td { padding: 0 18mm; }
+.cab-pagina { height: 16mm; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3mm; box-sizing: border-box; font: 8.5pt Arial, Liberation Sans, sans-serif; color: #404040; border-bottom: 0.5pt solid #a6a6a6; margin-bottom: 5mm; }
+.pie-pagina { height: 14mm; }

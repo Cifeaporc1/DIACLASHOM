@@ -192,7 +192,12 @@ export function htmlImprimir(ex, ctx) {
       preguntas += `<div class="pregunta des"><p class="enun"><b>${n}.</b> ${h(q.enunciado)} <span class="pts">(${num(pu)} punto${pu === 1 ? '' : 's'})</span></p>${'<div class="renglon"></div>'.repeat(lineasDesarrollo(pu))}</div>`;
     }
   });
-  return `<article class="examen-impreso">
+  // Sin márgenes de página (así el navegador no añade fecha, hora, dirección ni número de página):
+  // los márgenes y el encabezado propio van en una tabla cuyo thead/tfoot se repite en cada hoja.
+  const encabezado = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ({ 1274: 'OCRC', 1276: 'GRC', 1279: 'SG' })[ctx.modulo.codigo] || ''} · ${ctx.modulo.nombre} · ${ex.clase === 'final' || ex.clase === 'extraordinaria' ? TIPOS_EXAMEN[ex.clase] : `${ex.ev}ª evaluación${ex.clase === 'recuperacion' ? ' (recuperación)' : ''}`}`;
+  return `<table class="hoja-impresa"><thead><tr><td><div class="cab-pagina">${h(encabezado)}</div></td></tr></thead>
+  <tfoot><tr><td><div class="pie-pagina"></div></td></tr></tfoot><tbody><tr><td>
+  <article class="examen-impreso">
     <section class="portada">
       ${d.cabecera.map((c) => `<p class="cab">${h(c)}</p>`).join('')}
       <p class="lugar">${h(d.lugarFecha)}</p>
@@ -202,5 +207,5 @@ export function htmlImprimir(ex, ctx) {
       <table class="tablilla-l">${tablilla}</table>
     </section>
     ${preguntas}
-  </article>`;
+  </article></td></tr></tbody></table>`;
 }
