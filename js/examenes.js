@@ -239,6 +239,7 @@ export function vistaExamen(id, q = {}) {
       <p class="ayuda" style="margin:6px 0 0">Al importar ya se recolocan solas: sin tres iguales seguidas, sin escaleras (A-B-C) y con las cuatro letras repartidas. «Todas/ninguna de las anteriores» se quedan en su sitio.</p>
     </div>` : ''}
     ${ex.preguntas.length ? ex.preguntas.map((p, i) => tarjetaPregunta(ex, m, p, i, pt, abierta === i + 1)).join('') : '<p class="vacio">Aún no hay preguntas.</p>'}
+    ${pt.nDes ? `<div class="botones" style="margin-top:8px"><button class="boton secundario" type="button" id="b-quitar-des">Quitar las ${pt.nDes} de desarrollo (dejar solo test)</button></div>` : ''}
     <p class="estado-guardado" id="guardado">Se guarda solo.</p>
 
     <h2>4 · Informe de RA y CE</h2>
@@ -337,6 +338,12 @@ export function vistaExamen(id, q = {}) {
   }));
 
   // Preguntas
+  $('#b-quitar-des')?.addEventListener('click', () => {
+    if (!confirm(`¿Quitar las ${pt.nDes} preguntas de desarrollo? El examen quedará solo de test y se corregirá sobre 10 con la fórmula.`)) return;
+    ex.preguntas = ex.preguntas.filter((q) => q.tipo !== 'desarrollo');
+    ex.pedido.desarrollo = 0;
+    repintar();
+  });
   $('#b-barajar')?.addEventListener('click', () => {
     if (!confirm('¿Recolocar las opciones de todas las preguntas tipo test? Cada correcta sigue siendo la misma respuesta, solo cambia de letra.')) return;
     ex.preguntas = X.barajarRespuestas(ex.preguntas);
