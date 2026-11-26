@@ -3,7 +3,7 @@
 //   2. Tablilla de respuestas: test (A-B-C-D) y, en otro tono, las de desarrollo para marcar correcta / incorrecta.
 //   3. Preguntas: primero el test y después las de desarrollo (con espacio para contestar).
 //   4. Solo en el Word corregido: soluciones en la tablilla, ideas clave en su sitio e informe de RA y CE al final.
-import { LETRAS, NIVELES, TIPOS_EXAMEN, cobertura, puntuacion } from './examen-nucleo.js';
+import { LETRAS, NIVELES, TIPOS_EXAMEN, cobertura, puntuacion, formulaTest } from './examen-nucleo.js';
 import { documento, p, run, tabla } from './docx.js';
 
 const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
@@ -44,7 +44,7 @@ export function datosPortada(ex, ctx) {
     ],
     lugarFecha: `${pl.centro || 'C.I.F.E.A. Lorca'} ${fechaPortada(ex.fecha)}`.trim(),
     titulo: ex.titulo || tituloPorDefecto(ex.clase, ex.ev),
-    avisos, pt,
+    avisos, pt, formula: formulaTest(ex),
   };
 }
 
@@ -74,6 +74,7 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
   cuerpo.push(p([run(d.lugarFecha, { b: true })], { centro: true, antes: 18, despues: 18 }));
   cuerpo.push(p([run('Nombre y apellidos: ', { b: true }), run('_'.repeat(42), { b: true })], { centro: true, despues: 18 }));
   d.avisos.forEach((t) => cuerpo.push(p([run(t, { b: true, u: true })], { centro: true, despues: 14 })));
+  if (d.formula) cuerpo.push(p([run(d.formula, { tam: 8, color: '404040' })], { centro: true, despues: 6 }));
   cuerpo.push(p('', { despues: 6 }));
   cuerpo.push(tablillaWord(ex, soluciones));
   const pt = d.pt;
@@ -197,6 +198,7 @@ export function htmlImprimir(ex, ctx) {
       <p class="lugar">${h(d.lugarFecha)}</p>
       <p class="nombre">Nombre y apellidos: <span class="raya"></span></p>
       ${d.avisos.map((a) => `<p class="aviso">${h(a)}</p>`).join('')}
+      ${d.formula ? `<p class="formula">${h(d.formula)}</p>` : ''}
       <table class="tablilla-l">${tablilla}</table>
     </section>
     ${preguntas}

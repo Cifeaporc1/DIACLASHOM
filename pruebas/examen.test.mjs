@@ -73,4 +73,14 @@ ok('300 exámenes de 80: ninguno con patrón', malos80, 0);
 ok('300 exámenes de 80: letras repartidas', des80, 0);
 let malos7 = 0; for (let k = 0; k < 300; k++) if (patron(X.secuenciaSinPatron(7))) malos7++;
 ok('exámenes cortos (7): sin patrón', malos7, 0);
+// Solo test: sobre 10 con la fórmula, aunque el examen tenga guardados otros puntos
+const soloTest = { puntosTest: 6, penaliza: 3, preguntas: [...Array(80)].map(() => T('1.a', 0)) };
+ok('solo test: vale 10 aunque ponga 6', X.puntuacion(soloTest).puntosTest, 10);
+const resp80 = [...Array(80)].map((_, i) => (i < 50 ? 0 : i < 65 ? 1 : null)); // 50 bien, 15 mal, 15 en blanco
+ok('fórmula (A − E/3) × 10 / N: (50 − 5) × 10 / 80 = 5,63', X.notaTablilla(soloTest, resp80), Math.round((50 - 15 / 3) * 10 / 80 * 100) / 100);
+ok('fórmula en texto', X.formulaTest(soloTest), 'Nota del test = (A − E/3) × 10 / 80   (A = aciertos, E = errores; en blanco no cuentan)');
+const mixto = { puntosTest: 7, puntosDesarrollo: 3, penaliza: 3, preguntas: [...Array(40)].map(() => T('1.a', 0)).concat([Dz('1.a'), Dz('1.a'), Dz('1.a')]) };
+const ptm = X.puntuacion(mixto);
+ok('test 7 y desarrollo 3 que dice Luis', [ptm.puntosTest, ptm.puntosDes.map((v) => Math.round(v * 100) / 100), ptm.total], [7, [1, 1, 1], 10]);
+ok('fórmula con 7 puntos', X.formulaTest(mixto).startsWith('Nota del test = (A − E/3) × 7 / 40'), true);
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

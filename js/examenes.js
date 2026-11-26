@@ -112,7 +112,10 @@ export function textoPeticion(ex) {
     `Módulo: ${etiqueta(m.codigo)} · ${m.nombre} · ${grupo(m.grupo)?.nombre || ''}`,
     `Examen: ${X.TIPOS_EXAMEN[ex.clase]} · ${evTexto(ex)} · ${ex.fecha ? ex.fecha.split('-').reverse().join('/') : ''}`,
     `Preguntas: ${ped.test ?? 20} tipo test (4 opciones, una sola correcta, distractores plausibles y relacionados con lo que se pregunta, sin dudas al corregir) y ${ped.desarrollo ?? 3} de desarrollo corto con sus ideas clave. Nivel de Grado Superior, ${ped.nivel || 'medio-alto'}.`,
-    `Puntuación: test ${num(ex.puntosTest ?? 6)} puntos${Number(ex.penaliza) ? `, cada error resta 1/${ex.penaliza}` : ', sin penalización'}; desarrollo, el resto hasta 10.`,
+    Number(ped.desarrollo ?? 3) && Number(ped.test ?? 20)
+      ? `Puntuación: test ${num(ex.puntosTest ?? 6)} puntos${Number(ex.penaliza) ? ` (cada error resta 1/${ex.penaliza})` : ' (sin penalización)'} y desarrollo ${num(ex.puntosDesarrollo ?? Math.max(0, 10 - Number(ex.puntosTest ?? 6)))} puntos.`
+      : Number(ped.test ?? 20) ? `Puntuación: solo test, sobre 10 con la fórmula (A − E/${Number(ex.penaliza) || 3}) × 10 / nº de preguntas.` : 'Puntuación: solo desarrollo, sobre 10.',
+    'Redacción: no preguntar por el nombre o el número de leyes y normas (pueden aparecer como apoyo en el enunciado o en las respuestas); no escribir «según los apuntes» ni «según el material».',
     '',
     `CE que debe cubrir (prueba escrita según la programación), el máximo posible:`,
     ...obj.map((c) => `- ${c.codigo} (${c.ra}, ${c.ut}): ${c.texto}`),
@@ -177,10 +180,8 @@ export function vistaExamen(id, q = {}) {
         <label class="campo"><span>Título (primera línea de la portada)</span><input name="titulo" value="${esc(ex.titulo || '')}"></label>
         <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(ex.fecha || '')}"></label>
         <div class="rejilla-2">
-          <label class="campo"><span>Puntos del test</span><input type="number" name="puntosTest" min="0" max="10" step="0.5" value="${esc(ex.puntosTest ?? 6)}"></label>
           <label class="campo"><span>Cada error del test</span><select name="penaliza">${[[3, 'Resta 1/3'], [4, 'Resta 1/4'], [0, 'No resta']].map(([v, t]) => `<option value="${v}" ${Number(ex.penaliza ?? 3) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         </div>
-        <p class="ayuda" style="margin:0">Desarrollo: lo que falta hasta 10 a partes iguales (${pt.nDes ? `${num(pt.puntosDes[0] ?? 0)} cada una` : 'aún no hay'}), salvo que pongas otros puntos en una pregunta.</p>
       </form>
     </details>
 
@@ -201,9 +202,14 @@ export function vistaExamen(id, q = {}) {
         <p class="ayuda" id="a-material" style="margin:6px 0 0"></p>
       </div>
       <div class="rejilla-2">
-        <label class="campo"><span>Tipo test</span><input type="number" min="0" max="60" data-pedido="test" value="${esc(ex.pedido.test ?? 20)}"></label>
-        <label class="campo"><span>Desarrollo</span><input type="number" min="0" max="10" data-pedido="desarrollo" value="${esc(ex.pedido.desarrollo ?? 3)}"></label>
+        <label class="campo"><span>Nº de tipo test</span><input type="number" min="0" max="120" data-pedido="test" value="${esc(ex.pedido.test ?? 20)}"></label>
+        <label class="campo"><span>Nº de desarrollo</span><input type="number" min="0" max="20" data-pedido="desarrollo" value="${esc(ex.pedido.desarrollo ?? 3)}"></label>
       </div>
+      <div class="rejilla-2" id="valores" ${Number(ex.pedido.desarrollo ?? 3) && Number(ex.pedido.test ?? 20) ? '' : 'hidden'}>
+        <label class="campo"><span>Puntos del test</span><input type="number" min="0" max="10" step="0.25" data-valor="puntosTest" value="${esc(ex.puntosTest ?? 6)}"></label>
+        <label class="campo"><span>Puntos del desarrollo</span><input type="number" min="0" max="10" step="0.25" data-valor="puntosDesarrollo" value="${esc(ex.puntosDesarrollo ?? Math.max(0, 10 - Number(ex.puntosTest ?? 6)))}"></label>
+      </div>
+      <p class="ayuda" id="a-valores" style="margin:0 0 6px">${Number(ex.pedido.desarrollo ?? 3) ? (Number(ex.pedido.test ?? 20) ? 'El desarrollo se reparte a partes iguales entre sus preguntas, salvo que pongas otros puntos en una.' : '') : 'Solo test: se corrige sobre 10 con la fórmula (A − E/3) × 10 / nº de preguntas.'}</p>
       <label class="campo"><span>Nivel</span><select data-pedido="nivel">${['medio', 'medio-alto', 'alto'].map((n) => `<option ${(ex.pedido.nivel || 'medio-alto') === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="campo"><span>Indicaciones (opcional)</span><textarea data-pedido="notas" rows="2" placeholder="Ej.: solo UT1 y UT2; incluye un caso práctico en desarrollo">${esc(ex.pedido.notas || '')}</textarea></label>
       <div class="botones dos">
@@ -255,11 +261,11 @@ export function vistaExamen(id, q = {}) {
   // Datos
   $('#f-datos').addEventListener('input', (e) => {
     const t = e.target;
-    if (t.name === 'puntosTest' || t.name === 'penaliza') ex[t.name] = Number(t.value);
+    if (t.name === 'penaliza') ex[t.name] = Number(t.value);
     else ex[t.name] = t.value;
     guardar();
   });
-  $('#f-datos').addEventListener('change', (e) => { if (['puntosTest', 'penaliza', 'fecha', 'titulo'].includes(e.target.name)) repintar(); });
+  $('#f-datos').addEventListener('change', (e) => { if (['penaliza', 'fecha', 'titulo'].includes(e.target.name)) repintar(); });
 
   // CE objetivo
   $$('[data-ceobj]').forEach((c) => c.addEventListener('change', () => {
@@ -275,6 +281,19 @@ export function vistaExamen(id, q = {}) {
     $('#t-pedir').textContent = recorte(textoPeticion(ex));
     guardar();
   }));
+  $$('[data-valor]').forEach((inp) => inp.addEventListener('input', () => {
+    ex[inp.dataset.valor] = Number(inp.value);
+    $('#t-pedir').textContent = recorte(textoPeticion(ex));
+    guardar();
+  }));
+  // Mostrar u ocultar los valores de cada parte sin repintar (no se pierde lo pegado en el apartado 2)
+  const ajustarValores = () => {
+    const nT = Number(ex.pedido.test ?? 20);
+    const nD = Number(ex.pedido.desarrollo ?? 3);
+    $('#valores').hidden = !(nT && nD);
+    $('#a-valores').textContent = nD ? (nT ? 'El desarrollo se reparte a partes iguales entre sus preguntas, salvo que pongas otros puntos en una.' : '') : 'Solo test: se corrige sobre 10 con la fórmula (A − E/3) × 10 / nº de preguntas.';
+  };
+  $$('[data-pedido="test"],[data-pedido="desarrollo"]').forEach((inp) => inp.addEventListener('input', ajustarValores));
   $('#b-pedir').addEventListener('click', () => copiar(textoPeticion(ex), $('#a-pedir')));
   $('#b-pedir-archivo').addEventListener('click', () => descargar(new Blob([textoPeticion(ex)], { type: 'text/plain;charset=utf-8' }), `Petición - ${nombreArchivo(ex)}.txt`));
   $('#i-material').addEventListener('change', async (e) => {

@@ -49,14 +49,15 @@ export function cobertura(modulo, examen) {
 }
 
 // Puntuación: el test vale «puntosTest» repartidos a partes iguales; cada error resta 1/penaliza de pregunta.
-// Las de desarrollo valen sus propios puntos (por defecto, lo que falta hasta 10 a partes iguales).
+// Las de desarrollo se reparten «puntosDesarrollo» a partes iguales, salvo que una pregunta tenga sus propios puntos.
 export function puntuacion(examen) {
   const ps = examen.preguntas || [];
   const nTest = ps.filter((p) => p.tipo === 'test').length;
   const des = ps.filter((p) => p.tipo === 'desarrollo');
-  const puntosTest = nTest ? Number(examen.puntosTest ?? (des.length ? 6 : 10)) : 0;
+  // Solo test: siempre sobre 10, con la fórmula (A − E/3) × 10 / N. Con desarrollo, cada parte vale lo que diga Luis.
+  const puntosTest = nTest ? (des.length ? Number(examen.puntosTest ?? 6) : 10) : 0;
   const porTest = nTest ? puntosTest / nTest : 0;
-  const restoDes = Math.max(0, 10 - puntosTest);
+  const restoDes = des.length ? Number(examen.puntosDesarrollo ?? Math.max(0, 10 - puntosTest)) : 0;
   const porDefecto = des.length ? restoDes / des.length : 0;
   const puntosDes = des.map((p) => (p.puntos === undefined || p.puntos === null || p.puntos === '' ? porDefecto : Number(p.puntos)));
   const penaliza = Number(examen.penaliza ?? 3);
@@ -67,23 +68,36 @@ export function puntuacion(examen) {
   };
 }
 
+// Fórmula del test para la portada: «Nota test = (A − E/3) × 10 / 80»
+export function formulaTest(examen) {
+  const pt = puntuacion(examen);
+  if (!pt.nTest) return '';
+  const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  const resta = pt.penaliza ? ` − E/${pt.penaliza}` : '';
+  return `Nota del test = (A${resta}) × ${num(pt.puntosTest)} / ${pt.nTest}   (A = aciertos${pt.penaliza ? ', E = errores' : ''}; en blanco no cuentan)`;
+}
+
 // Nota de un alumno a partir de la tablilla corregida (para comprobar el reparto).
 export function notaTablilla(examen, respuestas) {
   const pt = puntuacion(examen);
-  let nota = 0;
+  let aciertos = 0;
+  let errores = 0;
+  let desarrollo = 0;
   let iDes = 0;
   (examen.preguntas || []).forEach((p, i) => {
     const r = respuestas[i];
     if (p.tipo === 'test') {
       if (r === null || r === undefined || r === '') return;
-      nota += Number(r) === Number(p.correcta) ? pt.porTest : -pt.resta;
+      if (Number(r) === Number(p.correcta)) aciertos++; else errores++;
     } else {
-      if (r === true) nota += pt.puntosDes[iDes];
-      else if (typeof r === 'number') nota += r;
+      if (r === true) desarrollo += pt.puntosDes[iDes];
+      else if (typeof r === 'number') desarrollo += r;
       iDes++;
     }
   });
-  return Math.max(0, Math.round(nota * 100) / 100);
+  // Test: (A − E/penaliza) × puntos del test / nº de preguntas, como la fórmula de la portada
+  const test = pt.nTest ? (aciertos - (pt.penaliza ? errores / pt.penaliza : 0)) * pt.puntosTest / pt.nTest : 0;
+  return Math.max(0, Math.round((test + desarrollo + Number.EPSILON) * 100) / 100);
 }
 
 function limpiaTexto(v) { return String(v ?? '').trim(); }

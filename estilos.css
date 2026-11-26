@@ -652,3 +652,4 @@ label.boton.archivo { display: inline-flex; justify-content: center; cursor: poi
 ul.lista.material li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 ul.lista.material .sub { display: block; }
 p.secuencia { font: 700 1rem/1.6 ui-monospace, monospace; letter-spacing: 0.08em; margin: 0 0 10px; word-break: break-word; }
+.examen-impreso .portada .formula { text-align: center; font-size: 8pt; color: #404040; margin: -8px 0 10px; }
