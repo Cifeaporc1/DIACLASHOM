@@ -164,6 +164,13 @@ export function textoModelo(ex) {
   ].join('\n');
 }
 
+// Calificación compartida por el examen original y sus modelos B, C…
+function calificacionDeFamilia(ex) {
+  const raizId = ex.modeloDe || ex.id;
+  const ids = new Set([raizId, ...D.porTipo('examen').filter((x) => x.modeloDe === raizId).map((x) => x.id)]);
+  return D.porTipo('calificacion').find((c) => c.examen && ids.has(c.examen));
+}
+
 async function crearModelo(ex) {
   const raizId = ex.modeloDe || ex.id;
   const familia = D.porTipo('examen').filter((x) => x.id === raizId || x.modeloDe === raizId);
@@ -298,7 +305,8 @@ export function vistaExamen(id, q = {}) {
       <button class="boton" type="button" id="b-word" ${ex.preguntas.length ? '' : 'disabled'}>Word corregido (soluciones e informe)</button>
       <button class="boton secundario" type="button" id="b-pdf" ${ex.preguntas.length ? '' : 'disabled'}>PDF para imprimir (sin soluciones)</button>
       <p class="ayuda" style="margin:0">El PDF se hace con «Imprimir»: en el cuadro que sale elige «Guardar como PDF».</p>
-      <button class="boton secundario" type="button" id="b-calif" ${cob.cubiertos.length ? '' : 'disabled'}>Crear la calificación (PE) con sus CE</button>
+      <button class="boton secundario" type="button" id="b-calif" ${cob.cubiertos.length ? '' : 'disabled'}>${calificacionDeFamilia(ex) ? 'Abrir la calificación (PE) del examen' : 'Crear la calificación (PE) con sus CE'}</button>
+      ${ex.modelo || D.porTipo('examen').some((x) => x.modeloDe === ex.id) ? '<p class="ayuda" style="margin:0">El original y sus modelos comparten una sola calificación: pon ahí la nota de cada alumno, haya hecho el modelo que haya hecho.</p>' : ''}
     </div>
     <div class="botones" style="margin-top:20px"><button class="boton peligro" type="button" id="b-borrar">Borrar este examen</button></div>
   `, { volver: '#/examenes', pestana: 'notas', editable: true });
@@ -414,7 +422,15 @@ export function vistaExamen(id, q = {}) {
   $('#b-modelo-archivo')?.addEventListener('click', () => descargar(new Blob([textoModelo(ex)], { type: 'text/plain;charset=utf-8' }), `Modelo ${ex.modelo} - ${nombreArchivo(ex)}.txt`));
   $('#b-calif').addEventListener('click', async () => {
     const ces = cob.cubiertos.map((c) => c.codigo);
-    const [c] = await D.guardar({ tipo: 'calificacion', instrumento: 'PE', modulo: m.codigo, ces, titulo: ex.titulo, fecha: ex.fecha || hoyISO(), sesion: '', ut: '', filas: {}, examen: ex.id });
+    const existente = calificacionDeFamilia(ex);
+    if (existente) {
+      // Si este modelo cubre algún CE que la calificación aún no tiene, se añade
+      const faltan = ces.filter((c) => !(existente.ces || []).includes(c));
+      if (faltan.length) { existente.ces = [...(existente.ces || []), ...faltan]; await D.guardar(existente); }
+      ir(`#/calificacion/${existente.id}`);
+      return;
+    }
+    const [c] = await D.guardar({ tipo: 'calificacion', instrumento: 'PE', modulo: m.codigo, ces, titulo: ex.titulo, fecha: ex.fecha || hoyISO(), sesion: '', ut: '', filas: {}, examen: ex.modeloDe || ex.id });
     ir(`#/calificacion/${c.id}`);
   });
   $('#b-borrar').addEventListener('click', async () => {

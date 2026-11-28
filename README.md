@@ -78,4 +78,5 @@ La dirección iCal secreta se guarda cifrada como un registro más. La app la en
 - **0.14.0:** examen solo de test: siempre sobre 10 con la fórmula (A − E/3) × 10 / N, impresa en pequeño en la portada; con test y desarrollo, Luis fija al pedir las preguntas los puntos de cada parte. La petición recuerda no preguntar por nombres o números de leyes ni escribir «según los apuntes».
 - **0.14.1:** PDF para imprimir sin fecha, hora, dirección ni número de página del navegador (página sin márgenes); solo un encabezado propio con el módulo y la evaluación en cada hoja.
 - **0.14.2:** botón para quitar de golpe las preguntas de desarrollo y dejar el examen solo de test.
-- **0.15.0 (actual):** modelos B, C… de un examen para quien no pudo hacerlo: copia con la misma estructura, material y CE, con otro orden de preguntas y otras letras correctas y «MODELO B» en portada y encabezado; petición para que Claude reformule el modelo entero y botón «Reformular» en cada pregunta.
+- **0.15.0:** modelos B, C… de un examen para quien no pudo hacerlo: copia con la misma estructura, material y CE, con otro orden de preguntas y otras letras correctas y «MODELO B» en portada y encabezado; petición para que Claude reformule el modelo entero y botón «Reformular» en cada pregunta.
+- **0.15.1 (actual):** el examen original y sus modelos B, C… comparten una sola calificación (PE).
