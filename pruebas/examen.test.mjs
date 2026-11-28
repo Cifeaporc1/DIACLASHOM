@@ -83,4 +83,14 @@ const mixto = { puntosTest: 7, puntosDesarrollo: 3, penaliza: 3, preguntas: [...
 const ptm = X.puntuacion(mixto);
 ok('test 7 y desarrollo 3 que dice Luis', [ptm.puntosTest, ptm.puntosDes.map((v) => Math.round(v * 100) / 100), ptm.total], [7, [1, 1, 1], 10]);
 ok('fórmula con 7 puntos', X.formulaTest(mixto).startsWith('Nota del test = (A − E/3) × 7 / 40'), true);
+// Modelo B
+const A40 = [...Array(40)].map((_, i) => ({ tipo: 'test', enunciado: `P${i}`, opciones: [`buena${i}`, 'm1', 'm2', 'm3'], correcta: 0, ce: '1.a' })).concat([Dz('1.a'), { ...Dz('1.d'), enunciado: 'D2' }]);
+const B = X.prepararModelo(A40);
+ok('modelo B: mismas preguntas', B.map((q) => q.enunciado).sort(), A40.map((q) => q.enunciado).sort());
+ok('modelo B: otro orden', B.slice(0, 40).map((q) => q.enunciado).join() !== A40.slice(0, 40).map((q) => q.enunciado).join(), true);
+ok('modelo B: la correcta sigue siendo la buena', B.filter((q) => q.tipo === 'test').every((q) => q.opciones[q.correcta] === `buena${q.enunciado.slice(1)}`), true);
+ok('modelo B: test primero y desarrollo al final', B.slice(40).every((q) => q.tipo === 'desarrollo'), true);
+ok('modelo B: sin patrón', patron(B.filter((q) => q.tipo === 'test').map((q) => q.correcta)), false);
+ok('modelo B: no toca el A', A40[0].correcta, 0);
+ok('letras de modelo', [X.siguienteLetra([]), X.siguienteLetra(['B']), X.siguienteLetra(['B', 'C'])], ['B', 'C', 'D']);
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

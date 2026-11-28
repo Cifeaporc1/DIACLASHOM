@@ -34,7 +34,7 @@ export function vistaExamenes() {
     ${lista.length ? `<div class="tarjeta"><ul class="lista">${lista.map((ex) => {
       const m = modulo(ex.modulo);
       const c = m ? X.cobertura(m, ex) : null;
-      return `<li><a href="#/examen/${esc(ex.id)}"><span class="crece">${esc(ex.titulo || 'Examen')} · ${esc(m?.sigla || ex.modulo)}<span class="sub">${esc(etiqueta(ex.modulo))} · ${esc(evTexto(ex))} · ${esc(fechaCorta(ex.fecha))} · ${(ex.preguntas || []).length} preguntas${c && c.objetivo.length ? ` · ${c.cubiertos.length}/${c.objetivo.length} CE` : ''}</span></span></a></li>`;
+      return `<li><a href="#/examen/${esc(ex.id)}"><span class="crece">${esc(ex.titulo || 'Examen')}${ex.modelo ? ` · <strong>Modelo ${esc(ex.modelo)}</strong>` : ''} · ${esc(m?.sigla || ex.modulo)}<span class="sub">${esc(etiqueta(ex.modulo))} · ${esc(evTexto(ex))} · ${esc(fechaCorta(ex.fecha))} · ${(ex.preguntas || []).length} preguntas${c && c.objetivo.length ? ` · ${c.cubiertos.length}/${c.objetivo.length} CE` : ''}</span></span></a></li>`;
     }).join('')}</ul></div>` : '<p class="vacio">Aún no hay exámenes.</p>'}
 
     <h2>Nuevo examen</h2>
@@ -135,14 +135,44 @@ function textoCambio(ex, n, que) {
   const m = modulo(ex.modulo);
   const json = JSON.stringify({ n, ...q }, null, 1);
   return [
-    `DIACLASHOM · Cambio en el examen ${ex.id} (${etiqueta(m.codigo)} · ${evTexto(ex)})`,
+    `DIACLASHOM · Cambio en el examen ${ex.id} (${etiqueta(m.codigo)} · ${evTexto(ex)}${ex.modelo ? ` · Modelo ${ex.modelo}` : ''})`,
     que === 'nivel' ? `Sube el nivel de la pregunta ${n}: más exigente para Grado Superior, mismo CE (${q.ce}), ${q.tipo === 'test' ? 'distractores más finos pero sin ambigüedad' : 'que exija relacionar y justificar'}.`
+      : que === 'reformular' ? `Reformula la pregunta ${n} para que no sea igual que en el otro modelo: mismo CE (${q.ce}), mismo contenido y mismo nivel, con el enunciado redactado de otra forma${q.tipo === 'test' ? ' y cambiando al menos dos de las respuestas incorrectas por otras igual de plausibles' : ' y las ideas clave adaptadas'}.`
       : `Cambia la pregunta ${n} por otra distinta del mismo tipo (${q.tipo}) y del mismo CE (${q.ce}).`,
     'Devuélvela en JSON de DIACLASHOM con "n": ' + n + ' para que sustituya a la actual.',
     '',
     'Pregunta actual:',
     json,
   ].join('\n');
+}
+
+// Petición para reescribir un modelo entero (B, C…) a partir de sus preguntas actuales.
+export function textoModelo(ex) {
+  const m = modulo(ex.modulo);
+  const base = ex.modeloDe ? D.obtener(ex.modeloDe) : null;
+  const pt = X.puntuacion(ex);
+  return [
+    `DIACLASHOM · Reformular el modelo ${ex.modelo || 'B'} (id: ${ex.id})${base ? `, hecho a partir del examen ${base.id}` : ''}`,
+    `Módulo: ${etiqueta(m.codigo)} · ${m.nombre} · ${grupo(m.grupo)?.nombre || ''} · ${X.TIPOS_EXAMEN[ex.clase]} · ${evTexto(ex)}`,
+    `Reescribe las ${ex.preguntas.length} preguntas (${pt.nTest} de test y ${pt.nDes} de desarrollo) para que este modelo no sea igual que el otro: cada una con su mismo número, tipo, CE y nivel, el enunciado redactado de otra forma${pt.nTest ? ' y, en el test, cambiando al menos dos de las respuestas incorrectas por otras igual de plausibles' : ''}. Si una pregunta se presta poco a reformularse, sustitúyela por otra equivalente del mismo CE.`,
+    'Redacción: no preguntar por el nombre o el número de leyes y normas (pueden aparecer como apoyo); no escribir «según los apuntes» ni «según el material».',
+    'Devuélvelas en JSON de DIACLASHOM, cada una con su "n" para que sustituya a la actual.',
+    '',
+    'PREGUNTAS ACTUALES:',
+    JSON.stringify(ex.preguntas.map((q, i) => ({ n: i + 1, ...q })), null, 1),
+    ...((ex.material || []).length ? ['', `MATERIAL DE CLASE (${ex.material.length} archivo${ex.material.length > 1 ? 's' : ''}):`, ...ex.material.map((a) => `\n===== ${a.nombre} =====\n${a.texto}`)] : []),
+  ].join('\n');
+}
+
+async function crearModelo(ex) {
+  const raizId = ex.modeloDe || ex.id;
+  const familia = D.porTipo('examen').filter((x) => x.id === raizId || x.modeloDe === raizId);
+  const letra = X.siguienteLetra(familia.map((x) => x.modelo).filter(Boolean));
+  const copia = JSON.parse(JSON.stringify(ex));
+  for (const k of ['id', 'creado', 'mod']) delete copia[k];
+  Object.assign(copia, { modeloDe: raizId, modelo: letra, preguntas: X.prepararModelo(ex.preguntas || []) });
+  const [nuevo] = await D.guardar(copia);
+  return nuevo;
 }
 
 // Para verla en pantalla: sin el material entero.
@@ -244,6 +274,24 @@ export function vistaExamen(id, q = {}) {
 
     <h2>4 · Informe de RA y CE</h2>
     <div class="tarjeta">${informeHTML(cob)}</div>
+
+    <h2>Modelos para quien no hizo el examen</h2>
+    <div class="tarjeta">
+      ${(() => {
+        const raizId = ex.modeloDe || ex.id;
+        const familia = D.porTipo('examen').filter((x) => (x.id === raizId || x.modeloDe === raizId) && x.id !== ex.id);
+        return familia.length ? `<p class="sub" style="margin:0 0 8px">Otros modelos: ${familia.map((x) => `<a href="#/examen/${esc(x.id)}">${x.modelo ? `Modelo ${esc(x.modelo)}` : 'Original (A)'}</a>`).join(' · ')}</p>` : '';
+      })()}
+      ${ex.modelo ? `
+        <p class="ayuda" style="margin:0 0 8px">Este es el <strong>modelo ${esc(ex.modelo)}</strong>: ya tiene otro orden de preguntas y otras letras correctas. Para que además cambie la redacción, pídeme que lo reformule entero, o usa «Reformular» en cada pregunta.</p>
+        <div class="botones dos">
+          <button class="boton" type="button" id="b-modelo-pedir">Copiar petición de reformular</button>
+          <button class="boton secundario" type="button" id="b-modelo-archivo">Guardar como archivo</button>
+        </div>
+        <p class="ayuda" id="a-modelo" style="margin:6px 0 0">Lo que te devuelva lo pegas en el apartado 2 con «Añadir o cambiar»: cada pregunta sustituye a la suya.</p>`
+      : '<p class="ayuda" style="margin:0 0 8px">Hace una copia con la misma estructura, material y CE, con otro orden de preguntas y otras letras correctas, y «MODELO B» en la portada.</p>'}
+      <button class="boton ${ex.modelo ? 'secundario' : ''}" type="button" id="b-modelo" ${ex.preguntas.length ? '' : 'disabled'}>Crear otro modelo</button>
+    </div>
 
     <h2>5 · Descargar</h2>
     <div class="tarjeta botones">
@@ -357,6 +405,13 @@ export function vistaExamen(id, q = {}) {
     descargar(blob, `${nombreArchivo(ex)} - CORREGIDO.docx`);
   });
   $('#b-pdf').addEventListener('click', () => imprimir(ex));
+  $('#b-modelo').addEventListener('click', async () => {
+    guardar.ya();
+    const nuevo = await crearModelo(ex);
+    ir(`#/examen/${nuevo.id}`);
+  });
+  $('#b-modelo-pedir')?.addEventListener('click', () => copiar(textoModelo(ex), $('#a-modelo')));
+  $('#b-modelo-archivo')?.addEventListener('click', () => descargar(new Blob([textoModelo(ex)], { type: 'text/plain;charset=utf-8' }), `Modelo ${ex.modelo} - ${nombreArchivo(ex)}.txt`));
   $('#b-calif').addEventListener('click', async () => {
     const ces = cob.cubiertos.map((c) => c.codigo);
     const [c] = await D.guardar({ tipo: 'calificacion', instrumento: 'PE', modulo: m.codigo, ces, titulo: ex.titulo, fecha: ex.fecha || hoyISO(), sesion: '', ut: '', filas: {}, examen: ex.id });
@@ -393,6 +448,7 @@ function tarjetaPregunta(ex, m, p, i, pt, abierta) {
         <button type="button" class="boton pequeno secundario" data-mover="1" ${i < ex.preguntas.length - 1 ? '' : 'disabled'}>↓</button>
         <button type="button" class="boton pequeno secundario" data-cambio="otra">Pedir otra</button>
         <button type="button" class="boton pequeno secundario" data-cambio="nivel">Subir nivel</button>
+        <button type="button" class="boton pequeno secundario" data-cambio="reformular">Reformular</button>
         <button type="button" class="boton pequeno peligro" data-quitar>Quitar</button>
       </div>
       <p class="ayuda aviso-cambio" style="margin:0"></p>
@@ -449,7 +505,7 @@ function informeHTML(c) {
 
 function nombreArchivo(ex) {
   const m = modulo(ex.modulo);
-  return `${etiqueta(m.codigo)} - ${ex.titulo || 'Examen'}`.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
+  return `${etiqueta(m.codigo)} - ${ex.titulo || 'Examen'}${ex.modelo ? ` - Modelo ${ex.modelo}` : ''}`.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
 }
 
 function descargar(blob, nombre) {

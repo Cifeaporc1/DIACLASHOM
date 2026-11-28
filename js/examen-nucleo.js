@@ -199,6 +199,18 @@ export function barajarRespuestas(preguntas, { solo = null, azar = Math.random }
   return out;
 }
 
+// ---------- Modelos B, C… ----------
+// Copia de las preguntas con otro orden (el test entre sí y el desarrollo entre sí) y otras letras correctas.
+export function prepararModelo(preguntas, azar = Math.random) {
+  const mezcla = (l) => { const a = l.map((q) => JSON.parse(JSON.stringify(q))); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const nuevas = [...mezcla(preguntas.filter((q) => q.tipo === 'test')), ...mezcla(preguntas.filter((q) => q.tipo !== 'test'))];
+  return barajarRespuestas(nuevas, { azar });
+}
+export function siguienteLetra(usadas) {
+  for (const l of 'BCDEFGHIJ') if (!usadas.includes(l)) return l;
+  return 'Z';
+}
+
 // Lee lo que pega Luis (puede venir con texto alrededor o dentro de un bloque ```json).
 export function leerImportacion(texto) {
   const t = String(texto || '').trim();

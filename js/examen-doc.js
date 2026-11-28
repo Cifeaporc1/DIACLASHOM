@@ -37,7 +37,7 @@ export function datosPortada(ex, ctx) {
   for (const l of String(pl.instrucciones || '').split('\n').map((x) => x.trim()).filter(Boolean)) avisos.push(l);
   return {
     cabecera: [
-      (ex.titulo || tituloPorDefecto(ex.clase, ex.ev)).toUpperCase(),
+      (ex.titulo || tituloPorDefecto(ex.clase, ex.ev)).toUpperCase() + (ex.modelo ? ` · MODELO ${ex.modelo}` : ''),
       ...String(pl.ciclo || 'CICLO FORMATIVO DE GRADO SUPERIOR\nTÉCNICO SUPERIOR EN GANADERÍA Y ASISTENCIA EN SANIDAD ANIMAL.').split('\n').map((x) => x.trim()).filter(Boolean),
       curso ? `MÓDULO DE ${curso}º` : 'MÓDULO',
       String(ctx.modulo.nombre || '').toUpperCase(),
@@ -116,7 +116,7 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
   // 4. Informe
   if (informe) cuerpo.push(...informeWord(ex, ctx));
 
-  const pie = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ({ 1274: 'OCRC', 1276: 'GRC', 1279: 'SG' })[ctx.modulo.codigo] || ''} · ${d.titulo}${soluciones ? ' · CORREGIDO' : ''}`;
+  const pie = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ({ 1274: 'OCRC', 1276: 'GRC', 1279: 'SG' })[ctx.modulo.codigo] || ''} · ${d.titulo}${ex.modelo ? ` · Modelo ${ex.modelo}` : ''}${soluciones ? ' · CORREGIDO' : ''}`;
   return documento(cuerpo.join(''), { titulo: d.titulo, pie, fuente: 'Arial' });
 }
 
@@ -194,7 +194,7 @@ export function htmlImprimir(ex, ctx) {
   });
   // Sin márgenes de página (así el navegador no añade fecha, hora, dirección ni número de página):
   // los márgenes y el encabezado propio van en una tabla cuyo thead/tfoot se repite en cada hoja.
-  const encabezado = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ({ 1274: 'OCRC', 1276: 'GRC', 1279: 'SG' })[ctx.modulo.codigo] || ''} · ${ctx.modulo.nombre} · ${ex.clase === 'final' || ex.clase === 'extraordinaria' ? TIPOS_EXAMEN[ex.clase] : `${ex.ev}ª evaluación${ex.clase === 'recuperacion' ? ' (recuperación)' : ''}`}`;
+  const encabezado = `${ctx.modulo.codigo} ${ctx.modulo.sigla || ({ 1274: 'OCRC', 1276: 'GRC', 1279: 'SG' })[ctx.modulo.codigo] || ''} · ${ctx.modulo.nombre} · ${ex.clase === 'final' || ex.clase === 'extraordinaria' ? TIPOS_EXAMEN[ex.clase] : `${ex.ev}ª evaluación${ex.clase === 'recuperacion' ? ' (recuperación)' : ''}`}${ex.modelo ? ` · Modelo ${ex.modelo}` : ''}`;
   return `<table class="hoja-impresa"><thead><tr><td><div class="cab-pagina">${h(encabezado)}</div></td></tr></thead>
   <tfoot><tr><td><div class="pie-pagina"></div></td></tr></tfoot><tbody><tr><td>
   <article class="examen-impreso">
