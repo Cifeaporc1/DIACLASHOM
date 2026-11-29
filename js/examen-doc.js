@@ -98,7 +98,8 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
         const bien = soluciones && k === q.correcta;
         cuerpo.push(p([run(`${LETRAS[k]})  `, { b: true }), run(o, { b: bien }), ...(bien ? [run('   ✔ correcta', { b: true, color: '006100', tam: 9 })] : [])], { sangria: 1.1, colgante: 0.6, despues: 2, mantener: k < 3, sombra: bien ? VERDE : undefined, justificado: true }));
       });
-      if (soluciones && q.explicacion) cuerpo.push(p([run(`Por qué: ${q.explicacion}`, { i: true, tam: 9, color: '595959' })], { sangria: 1.1, despues: 4 }));
+      if (soluciones && q.explicacion) cuerpo.push(p([run(`Por qué: ${q.explicacion}`, { i: true, tam: 9, color: '595959' })], { sangria: 1.1, despues: q.fuente ? 0 : 4 }));
+      if (soluciones && q.fuente) cuerpo.push(p([run('Fuente: ', { b: true, tam: 9, color: '1F4E79' }), run(q.fuente, { tam: 9, color: '1F4E79' })], { sangria: 1.1, despues: 4 }));
     } else {
       const iDes = i - pt.nTest;
       cuerpo.push(p([run(`${n}. `, { b: true }), run(q.enunciado, { b: true }), run(`  (${num(pt.puntosDes[iDes])} punto${pt.puntosDes[iDes] === 1 ? '' : 's'})`, { tam: 9, color: '595959' })], { mantener: true, antes: 10, despues: 4, justificado: true }));
@@ -106,6 +107,7 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
         cuerpo.push(p([run(etiquetaPregunta(q, ctx), { tam: 8, color: '7F7F7F' })], { mantener: true, despues: 2 }));
         cuerpo.push(p([run('Ideas clave que debe contener la respuesta:', { b: true, tam: 10 })], { sombra: TONO_DES, mantener: true, despues: 0, antes: 2 }));
         q.ideasClave.forEach((t, k) => cuerpo.push(p([run('•  '), run(t, { tam: 10 })], { sombra: TONO_DES, sangria: 0.6, colgante: 0.4, despues: 0, mantener: k < q.ideasClave.length - 1 })));
+        if (q.fuente) cuerpo.push(p([run('Fuente: ', { b: true, tam: 9, color: '1F4E79' }), run(q.fuente, { tam: 9, color: '1F4E79' })], { antes: 2, despues: 0 }));
         cuerpo.push(p('', { despues: 6 }));
       } else {
         for (let k = 0; k < lineasDesarrollo(pt.puntosDes[iDes]); k++) cuerpo.push(p(' ', { lineaAbajo: true, despues: 0, antes: 8 }));

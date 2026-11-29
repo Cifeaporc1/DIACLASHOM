@@ -93,4 +93,22 @@ ok('modelo B: test primero y desarrollo al final', B.slice(40).every((q) => q.ti
 ok('modelo B: sin patrón', patron(B.filter((q) => q.tipo === 'test').map((q) => q.correcta)), false);
 ok('modelo B: no toca el A', A40[0].correcta, 0);
 ok('letras de modelo', [X.siguienteLetra([]), X.siguienteLetra(['B']), X.siguienteLetra(['B', 'C'])], ['B', 'C', 'D']);
+// Fuentes
+ok('la fuente se conserva al importar', X.normalizarPregunta({ ...T('1.a'), fuente: '  UT1, apartado 1.2 ' }, m79).fuente, 'UT1, apartado 1.2');
+ok('sin fuente no se añade el campo', 'fuente' in X.normalizarPregunta(T('1.a'), m79), false);
+const EF = { preguntas: [
+  { ...T('1.a'), enunciado: '¿Qué indica la IDTB en bovino?' },
+  { ...T('1.a'), enunciado: 'Plazo de supresión de la leche tras un tratamiento' },
+  { ...T('1.a'), enunciado: 'Función del veterinario de la ADS en el programa sanitario' },
+] };
+const RF = X.aplicarFuentes(EF, [
+  { n: 1, enunciado: '¿Qué indica la IDTB en bovino?', fuente: 'UT1, 1.2.2' },                     // número y enunciado coinciden
+  { n: 3, enunciado: 'Plazo de supresión de la leche tras un tratamiento', fuente: 'UT2, 2.4' },   // se movió: va por enunciado
+  { n: 9, enunciado: 'Funcion del veterinario de la ADS en el programa sanitario.', fuente: 'UT0, 3' }, // retocada (tilde, punto)
+  { n: 7, enunciado: 'Pregunta que ya no está en el examen', fuente: 'UT9' },
+]);
+ok('fuentes: puestas por número, enunciado o casi igual', RF.preguntas.map((q) => q.fuente), ['UT1, 1.2.2', 'UT2, 2.4', 'UT0, 3']);
+ok('fuentes: avisa de las que no encuentra', [RF.puestas, RF.sinEncontrar], [3, [7]]);
+ok('fuentes: no toca el examen original', 'fuente' in EF.preguntas[0], false);
+ok('leer importación de fuentes', X.leerImportacion('```json\n{"diaclashom":"examen","fuentes":[{"n":1,"fuente":"x"}]}\n```').fuentes.length, 1);
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

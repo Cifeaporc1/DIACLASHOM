@@ -10,6 +10,9 @@
 //     { "n": 5, … }   ← con «n» sustituye a la pregunta número 5 del examen
 //   ]
 // }
+// Cada pregunta puede llevar "fuente": dónde está la respuesta en el material («UT1, apartado 1.2.2 (IDTB)»).
+// Solo sale en la app y en el Word corregido, nunca en el PDF de los alumnos.
+// Para poner las fuentes a un examen ya hecho: { "diaclashom": "examen", "fuentes": [ { "n": 1, "enunciado": "…", "fuente": "…" } ] }
 
 export const TIPOS_EXAMEN = {
   parcial: 'Examen de evaluación',
@@ -124,6 +127,7 @@ export function normalizarPregunta(p, modulo) {
     ce: limpiaTexto(p.ce),
     nivel: [1, 2, 3].includes(Number(p.nivel)) ? Number(p.nivel) : 2,
   };
+  if (limpiaTexto(p.fuente)) q.fuente = limpiaTexto(p.fuente);
   if (p.tipo === 'test') { q.opciones = p.opciones.map(limpiaTexto); q.correcta = Number(p.correcta); if (p.explicacion) q.explicacion = limpiaTexto(p.explicacion); }
   else { q.ideasClave = p.ideasClave.map(limpiaTexto).filter(Boolean); if (p.puntos !== undefined && p.puntos !== null && p.puntos !== '') q.puntos = Number(p.puntos); }
   return q;
@@ -218,8 +222,45 @@ export function leerImportacion(texto) {
   const crudo = bloque ? bloque[1] : t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
   let j;
   try { j = JSON.parse(crudo); } catch { throw new Error('No encuentro un examen válido en lo que has pegado. Copia el bloque entero que te he dado.'); }
-  if (j?.diaclashom !== 'examen' || !Array.isArray(j.preguntas)) throw new Error('Esto no es un examen de DIACLASHOM.');
+  if (j?.diaclashom !== 'examen' || !(Array.isArray(j.preguntas) || Array.isArray(j.fuentes))) throw new Error('Esto no es un examen de DIACLASHOM.');
   return j;
+}
+
+// ---------- Fuentes (dónde está cada respuesta en el material) ----------
+const plano = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
+function parecido(a, b) {
+  const pa = new Set(plano(a).split(' ').filter((w) => w.length > 2));
+  const pb = new Set(plano(b).split(' ').filter((w) => w.length > 2));
+  if (!pa.size || !pb.size) return 0;
+  let comunes = 0;
+  for (const w of pa) if (pb.has(w)) comunes++;
+  return comunes / Math.min(pa.size, pb.size);
+}
+// Pone la fuente a cada pregunta. Se busca por número y se comprueba con el enunciado; si Luis ha movido
+// preguntas o las ha retocado, se busca por el enunciado (igual o casi igual). Las que no aparecen se avisan.
+export function aplicarFuentes(examen, fuentes) {
+  const preguntas = (examen.preguntas || []).map((q) => ({ ...q }));
+  const usadas = new Set();
+  const sinEncontrar = [];
+  let puestas = 0;
+  for (const f of fuentes) {
+    const fuente = limpiaTexto(f.fuente);
+    if (!fuente) continue;
+    const n = Number(f.n);
+    let i = -1;
+    if (n >= 1 && n <= preguntas.length && (!f.enunciado || plano(preguntas[n - 1].enunciado) === plano(f.enunciado))) i = n - 1;
+    if (i < 0 && f.enunciado) i = preguntas.findIndex((q, k) => !usadas.has(k) && plano(q.enunciado) === plano(f.enunciado));
+    if (i < 0 && f.enunciado) {
+      let mejor = 0;
+      preguntas.forEach((q, k) => { const v = parecido(q.enunciado, f.enunciado); if (!usadas.has(k) && v > mejor) { mejor = v; i = k; } });
+      if (mejor < 0.8) i = -1;
+    }
+    if (i < 0) { sinEncontrar.push(f.n || limpiaTexto(f.enunciado).slice(0, 60)); continue; }
+    usadas.add(i);
+    preguntas[i].fuente = fuente;
+    puestas++;
+  }
+  return { preguntas, puestas, sinEncontrar };
 }
 
 // Aplica la importación: las preguntas con «n» sustituyen a esa; las demás se añaden (o sustituyen todo si «modo» es «todo»).

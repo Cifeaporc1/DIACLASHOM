@@ -124,7 +124,8 @@ export function textoPeticion(ex) {
     ...mat.map(([ut, u]) => `- ${ut}: ${u.sesiones} ${u.sesiones > 1 ? 'sesiones' : 'sesión'} (${u.desde.split('-').reverse().join('/')}–${u.hasta.split('-').reverse().join('/')})${u.ces.size ? `, CE trabajados: ${[...u.ces].join(', ')}` : ''}`),
     ...(ped.notas ? ['', `Indicaciones: ${ped.notas}`] : []),
     '',
-    'Devuélvelo en el formato JSON de DIACLASHOM ("diaclashom": "examen"), con RA, CE y nivel en cada pregunta.',
+    'Fuente: en cada pregunta pon "fuente" con el documento y el apartado del material donde está la respuesta (por ejemplo «UT1, apartado 1.2.2 (IDTB)»), para poder enseñárselo al alumno si reclama.',
+    'Devuélvelo en el formato JSON de DIACLASHOM ("diaclashom": "examen"), con RA, CE, nivel y fuente en cada pregunta.',
     ...((ex.material || []).length ? ['', `MATERIAL DE CLASE (${ex.material.length} archivo${ex.material.length > 1 ? 's' : ''}, texto sacado en la app):`,
       ...ex.material.map((a) => `\n===== ${a.nombre} =====\n${a.texto}`)] : []),
   ].join('\n');
@@ -139,10 +140,25 @@ function textoCambio(ex, n, que) {
     que === 'nivel' ? `Sube el nivel de la pregunta ${n}: más exigente para Grado Superior, mismo CE (${q.ce}), ${q.tipo === 'test' ? 'distractores más finos pero sin ambigüedad' : 'que exija relacionar y justificar'}.`
       : que === 'reformular' ? `Reformula la pregunta ${n} para que no sea igual que en el otro modelo: mismo CE (${q.ce}), mismo contenido y mismo nivel, con el enunciado redactado de otra forma${q.tipo === 'test' ? ' y cambiando al menos dos de las respuestas incorrectas por otras igual de plausibles' : ' y las ideas clave adaptadas'}.`
       : `Cambia la pregunta ${n} por otra distinta del mismo tipo (${q.tipo}) y del mismo CE (${q.ce}).`,
-    'Devuélvela en JSON de DIACLASHOM con "n": ' + n + ' para que sustituya a la actual.',
+    'Incluye "fuente" (documento y apartado del material donde está la respuesta). Devuélvela en JSON de DIACLASHOM con "n": ' + n + ' para que sustituya a la actual.',
     '',
     'Pregunta actual:',
     json,
+  ].join('\n');
+}
+
+// Petición para que Claude diga dónde está en el material la respuesta de cada pregunta que aún no tiene fuente.
+export function textoFuentes(ex) {
+  const m = modulo(ex.modulo);
+  const faltan = ex.preguntas.map((q, i) => ({ q, n: i + 1 })).filter(({ q }) => !q.fuente);
+  return [
+    `DIACLASHOM · Fuentes del examen (id: ${ex.id}) · ${etiqueta(m.codigo)} · ${evTexto(ex)}${ex.modelo ? ` · Modelo ${ex.modelo}` : ''}`,
+    `Para cada una de estas ${faltan.length} preguntas, di dónde está su respuesta en el material de clase: documento y apartado (por ejemplo «UT1, apartado 1.2.2 (IDTB)»). Es para enseñárselo a un alumno si reclama, así que tiene que ser el sitio exacto. Si la respuesta no está en el material, dilo en la fuente en lugar de inventar un apartado.`,
+    'Devuélvelo como archivo .json con este formato: {"diaclashom":"examen","examen":"' + ex.id + '","fuentes":[{"n":1,"enunciado":"(el enunciado tal cual)","fuente":"…"}]}',
+    '',
+    'PREGUNTAS (con la respuesta correcta):',
+    JSON.stringify(faltan.map(({ q, n }) => (q.tipo === 'test' ? { n, enunciado: q.enunciado, correcta: q.opciones[q.correcta], ce: q.ce } : { n, enunciado: q.enunciado, ideasClave: q.ideasClave, ce: q.ce })), null, 1),
+    ...((ex.material || []).length ? ['', `MATERIAL DE CLASE (${ex.material.length} archivo${ex.material.length > 1 ? 's' : ''}):`, ...ex.material.map((a) => `\n===== ${a.nombre} =====\n${a.texto}`)] : []),
   ].join('\n');
 }
 
@@ -156,7 +172,7 @@ export function textoModelo(ex) {
     `Módulo: ${etiqueta(m.codigo)} · ${m.nombre} · ${grupo(m.grupo)?.nombre || ''} · ${X.TIPOS_EXAMEN[ex.clase]} · ${evTexto(ex)}`,
     `Reescribe las ${ex.preguntas.length} preguntas (${pt.nTest} de test y ${pt.nDes} de desarrollo) para que este modelo no sea igual que el otro: cada una con su mismo número, tipo, CE y nivel, el enunciado redactado de otra forma${pt.nTest ? ' y, en el test, cambiando al menos dos de las respuestas incorrectas por otras igual de plausibles' : ''}. Si una pregunta se presta poco a reformularse, sustitúyela por otra equivalente del mismo CE.`,
     'Redacción: no preguntar por el nombre o el número de leyes y normas (pueden aparecer como apoyo); no escribir «según los apuntes» ni «según el material».',
-    'Devuélvelas en JSON de DIACLASHOM, cada una con su "n" para que sustituya a la actual.',
+    'Devuélvelas en JSON de DIACLASHOM, cada una con su "n" para que sustituya a la actual y con su "fuente" (documento y apartado del material donde está la respuesta).',
     '',
     'PREGUNTAS ACTUALES:',
     JSON.stringify(ex.preguntas.map((q, i) => ({ n: i + 1, ...q })), null, 1),
@@ -275,6 +291,19 @@ export function vistaExamen(id, q = {}) {
       <button class="boton secundario" type="button" id="b-barajar">Recolocar respuestas al azar</button>
       <p class="ayuda" style="margin:6px 0 0">Al importar ya se recolocan solas: sin tres iguales seguidas, sin escaleras (A-B-C) y con las cuatro letras repartidas. «Todas/ninguna de las anteriores» se quedan en su sitio.</p>
     </div>` : ''}
+    ${(() => {
+      const sin = ex.preguntas.filter((q) => !q.fuente).length;
+      if (!ex.preguntas.length) return '';
+      return `<div class="tarjeta">
+        <p class="sub" style="margin:0 0 4px">Fuentes para reclamaciones: ${sin ? `<strong>${sin} de ${ex.preguntas.length} preguntas sin fuente</strong>` : `las ${ex.preguntas.length} preguntas tienen fuente ✓`}</p>
+        <p class="ayuda" style="margin:0 0 8px">La fuente dice en qué documento y apartado del material está la respuesta. Sale en la app y en el Word corregido, nunca en el PDF de los alumnos.</p>
+        ${sin ? `<div class="botones dos">
+          <button class="boton secundario" type="button" id="b-fuentes">Copiar petición de fuentes</button>
+          <button class="boton secundario" type="button" id="b-fuentes-archivo">Guardar como archivo</button>
+        </div>
+        <p class="ayuda" id="a-fuentes" style="margin:6px 0 0">Pásamela en el chat y carga lo que te devuelva en el apartado 2 con «Añadir o cambiar».</p>` : ''}
+      </div>`;
+    })()}
     ${ex.preguntas.length ? ex.preguntas.map((p, i) => tarjetaPregunta(ex, m, p, i, pt, abierta === i + 1)).join('') : '<p class="vacio">Aún no hay preguntas.</p>'}
     ${pt.nDes ? `<div class="botones" style="margin-top:8px"><button class="boton secundario" type="button" id="b-quitar-des">Quitar las ${pt.nDes} de desarrollo (dejar solo test)</button></div>` : ''}
     <p class="estado-guardado" id="guardado">Se guarda solo.</p>
@@ -383,6 +412,14 @@ export function vistaExamen(id, q = {}) {
     try {
       const imp = X.leerImportacion($('#t-importar').value);
       if (imp.examen && imp.examen !== ex.id && !confirm('Estas preguntas se pidieron para otro examen. ¿Importarlas en este?')) return;
+      if (Array.isArray(imp.fuentes) && !Array.isArray(imp.preguntas)) {
+        const r = X.aplicarFuentes(ex, imp.fuentes);
+        ex.preguntas = r.preguntas;
+        repintar();
+        $('#a-importar').innerHTML = `Hecho: fuente puesta en ${r.puestas} pregunta${r.puestas === 1 ? '' : 's'}.`
+          + (r.sinEncontrar.length ? ` <span class="vencido">No he encontrado ${r.sinEncontrar.length === 1 ? 'esta' : 'estas'}: ${r.sinEncontrar.map((x) => esc(String(x))).join(', ')}.</span>` : '');
+        return;
+      }
       if (b.dataset.importar === 'todo' && ex.preguntas.length && !confirm(`¿Sustituir las ${ex.preguntas.length} preguntas actuales por las nuevas?`)) return;
       const r = X.aplicarImportacion(ex, imp, m, b.dataset.importar);
       ex.preguntas = r.preguntas;
@@ -413,6 +450,8 @@ export function vistaExamen(id, q = {}) {
     descargar(blob, `${nombreArchivo(ex)} - CORREGIDO.docx`);
   });
   $('#b-pdf').addEventListener('click', () => imprimir(ex));
+  $('#b-fuentes')?.addEventListener('click', () => copiar(textoFuentes(ex), $('#a-fuentes')));
+  $('#b-fuentes-archivo')?.addEventListener('click', () => descargar(new Blob([textoFuentes(ex)], { type: 'text/plain;charset=utf-8' }), `Fuentes - ${nombreArchivo(ex)}.txt`));
   $('#b-modelo').addEventListener('click', async () => {
     guardar.ya();
     const nuevo = await crearModelo(ex);
@@ -455,6 +494,7 @@ function tarjetaPregunta(ex, m, p, i, pt, abierta) {
         + (p.explicacion ? `<p class="ayuda" style="margin:4px 0 0">Por qué: ${esc(p.explicacion)}</p>` : '')
     : `<label class="campo"><span>Ideas clave (una por línea)</span><textarea rows="4" data-campo="ideasClave">${esc((p.ideasClave || []).join('\n'))}</textarea></label>
         <label class="campo"><span>Puntos (vacío = reparto automático)</span><input type="number" min="0" max="10" step="0.25" data-campo="puntos" value="${esc(p.puntos ?? '')}"></label>`}
+      <label class="campo"><span>Fuente (dónde está la respuesta en el material; no sale en el PDF de los alumnos)</span><input type="text" data-campo="fuente" value="${esc(p.fuente || '')}" placeholder="UT1, apartado 1.2.2 (IDTB)"></label>
       <div class="rejilla-2">
         <label class="campo"><span>CE</span><select data-campo="ce">${ces.map((c) => `<option value="${esc(c.codigo)}" ${c.codigo === p.ce ? 'selected' : ''}>${esc(c.codigo)} · ${esc(c.ra)} · ${esc(c.instrumento)}</option>`).join('')}</select></label>
         <label class="campo"><span>Nivel</span><select data-campo="nivel">${[1, 2, 3].map((v) => `<option value="${v}" ${p.nivel === v ? 'selected' : ''}>${X.NIVELES[v]}</option>`).join('')}</select></label>
