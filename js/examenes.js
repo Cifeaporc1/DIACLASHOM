@@ -238,7 +238,7 @@ export function vistaExamen(id, q = {}) {
       </form>
     </details>
 
-    <details class="tarjeta plegable">
+    <details class="tarjeta plegable" id="d-ces" ${q.ces ? 'open' : ''}>
       <summary>CE que evalúa · ${cob.objetivo.length}${Array.isArray(ex.cesObjetivo) ? ' (elegidos a mano)' : ' (prueba escrita según la programación)'}</summary>
       <div class="ces-examen">${[...new Set(m.ce.map((c) => c.ev))].map((evN) => `
         <p class="sub" style="margin:8px 0 4px"><strong>${evN}.ª evaluación</strong></p>
@@ -354,11 +354,13 @@ export function vistaExamen(id, q = {}) {
   $('#f-datos').addEventListener('change', (e) => { if (['penaliza', 'fecha', 'titulo'].includes(e.target.name)) repintar(); });
 
   // CE objetivo
+  // Al marcar o desmarcar un CE, la lista sigue abierta y la pantalla no se mueve; se cierra tocando su título.
+  const repintarCes = () => { const y = window.scrollY; repintar({ ces: 1 }); window.scrollTo(0, y); };
   $$('[data-ceobj]').forEach((c) => c.addEventListener('change', () => {
     ex.cesObjetivo = $$('[data-ceobj]').filter((x) => x.checked).map((x) => x.dataset.ceobj);
-    repintar();
+    repintarCes();
   }));
-  $('#b-ce-defecto')?.addEventListener('click', () => { delete ex.cesObjetivo; repintar(); });
+  $('#b-ce-defecto')?.addEventListener('click', () => { delete ex.cesObjetivo; repintarCes(); });
 
   // Petición
   $$('[data-pedido]').forEach((inp) => inp.addEventListener('input', () => {
