@@ -238,7 +238,7 @@ export function vistaExamen(id, q = {}) {
       </form>
     </details>
 
-    <details class="tarjeta plegable" id="d-ces" ${q.ces ? 'open' : ''}>
+    <details class="tarjeta plegable" id="d-ces">
       <summary>CE que evalúa · ${cob.objetivo.length}${Array.isArray(ex.cesObjetivo) ? ' (elegidos a mano)' : ' (prueba escrita según la programación)'}</summary>
       <div class="ces-examen">${[...new Set(m.ce.map((c) => c.ev))].map((evN) => `
         <p class="sub" style="margin:8px 0 4px"><strong>${evN}.ª evaluación</strong></p>
@@ -354,13 +354,27 @@ export function vistaExamen(id, q = {}) {
   $('#f-datos').addEventListener('change', (e) => { if (['penaliza', 'fecha', 'titulo'].includes(e.target.name)) repintar(); });
 
   // CE objetivo
-  // Al marcar o desmarcar un CE, la lista sigue abierta y la pantalla no se mueve; se cierra tocando su título.
-  const repintarCes = () => { const y = window.scrollY; repintar({ ces: 1 }); window.scrollTo(0, y); };
-  $$('[data-ceobj]').forEach((c) => c.addEventListener('change', () => {
+  // Marcar CE no redibuja la pantalla (en el móvil el toque caía sobre la lista nueva y desmarcaba la casilla).
+  // Se guarda al momento y la pantalla se actualiza al cerrar la lista.
+  let cesCambiados = false;
+  const marcarCes = () => {
     ex.cesObjetivo = $$('[data-ceobj]').filter((x) => x.checked).map((x) => x.dataset.ceobj);
-    repintarCes();
-  }));
-  $('#b-ce-defecto')?.addEventListener('click', () => { delete ex.cesObjetivo; repintarCes(); });
+    cesCambiados = true;
+    const n = ex.cesObjetivo.length;
+    $('#d-ces > summary').textContent = `CE que evalúa · ${n} (elegidos a mano) · ciérrala para actualizar el examen`;
+    guardar();
+  };
+  $$('[data-ceobj]').forEach((c) => c.addEventListener('change', marcarCes));
+  $('#d-ces').addEventListener('toggle', () => { if (!$('#d-ces').open && cesCambiados) repintar(); });
+  $('#b-ce-defecto')?.addEventListener('click', () => {
+    const porDefecto = new Set(X.cesObjetivo(m, { ...ex, cesObjetivo: undefined }).map((c) => c.codigo));
+    $$('[data-ceobj]').forEach((x) => { x.checked = porDefecto.has(x.dataset.ceobj); });
+    delete ex.cesObjetivo;
+    cesCambiados = true;
+    $('#b-ce-defecto').remove();
+    $('#d-ces > summary').textContent = `CE que evalúa · ${porDefecto.size} (prueba escrita según la programación) · ciérrala para actualizar el examen`;
+    guardar();
+  });
 
   // Petición
   $$('[data-pedido]').forEach((inp) => inp.addEventListener('input', () => {
