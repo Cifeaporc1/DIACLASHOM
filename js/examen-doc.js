@@ -3,7 +3,7 @@
 //   2. Tablilla de respuestas: test (A-B-C-D) y, en otro tono, las de desarrollo para marcar correcta / incorrecta.
 //   3. Preguntas: primero el test y después las de desarrollo (con espacio para contestar).
 //   4. Solo en el Word corregido: soluciones en la tablilla, ideas clave en su sitio e informe de RA y CE al final.
-import { LETRAS, NIVELES, TIPOS_EXAMEN, cobertura, puntuacion, formulaTest } from './examen-nucleo.js';
+import { LETRAS, NIVELES, TIPOS_EXAMEN, cobertura, puntuacion, formulaTest, evaluacionTexto } from './examen-nucleo.js';
 import { documento, p, run, tabla } from './docx.js';
 
 const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
@@ -99,7 +99,7 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
         cuerpo.push(p([run(`${LETRAS[k]})  `, { b: true }), run(o, { b: bien }), ...(bien ? [run('   ✔ correcta', { b: true, color: '006100', tam: 9 })] : [])], { sangria: 1.1, colgante: 0.6, despues: 2, mantener: k < 3, sombra: bien ? VERDE : undefined, justificado: true }));
       });
       if (soluciones && q.explicacion) cuerpo.push(p([run(`Por qué: ${q.explicacion}`, { i: true, tam: 9, color: '595959' })], { sangria: 1.1, despues: q.fuente ? 0 : 4 }));
-      if (soluciones && q.fuente) cuerpo.push(p([run('Fuente: ', { b: true, tam: 9, color: '1F4E79' }), run(q.fuente, { tam: 9, color: '1F4E79' })], { sangria: 1.1, despues: 4 }));
+      if (soluciones && q.fuente) cuerpo.push(p(lineaFuente(q, ctx), { sangria: 1.1, despues: 4 }));
     } else {
       const iDes = i - pt.nTest;
       cuerpo.push(p([run(`${n}. `, { b: true }), run(q.enunciado, { b: true }), run(`  (${num(pt.puntosDes[iDes])} punto${pt.puntosDes[iDes] === 1 ? '' : 's'})`, { tam: 9, color: '595959' })], { mantener: true, antes: 10, despues: 4, justificado: true }));
@@ -107,7 +107,7 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
         cuerpo.push(p([run(etiquetaPregunta(q, ctx), { tam: 8, color: '7F7F7F' })], { mantener: true, despues: 2 }));
         cuerpo.push(p([run('Ideas clave que debe contener la respuesta:', { b: true, tam: 10 })], { sombra: TONO_DES, mantener: true, despues: 0, antes: 2 }));
         q.ideasClave.forEach((t, k) => cuerpo.push(p([run('•  '), run(t, { tam: 10 })], { sombra: TONO_DES, sangria: 0.6, colgante: 0.4, despues: 0, mantener: k < q.ideasClave.length - 1 })));
-        if (q.fuente) cuerpo.push(p([run('Fuente: ', { b: true, tam: 9, color: '1F4E79' }), run(q.fuente, { tam: 9, color: '1F4E79' })], { antes: 2, despues: 0 }));
+        if (q.fuente) cuerpo.push(p(lineaFuente(q, ctx), { antes: 2, despues: 0 }));
         cuerpo.push(p('', { despues: 6 }));
       } else {
         for (let k = 0; k < lineasDesarrollo(pt.puntosDes[iDes]); k++) cuerpo.push(p(' ', { lineaAbajo: true, despues: 0, antes: 8 }));
@@ -124,7 +124,14 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
 
 function etiquetaPregunta(q, ctx) {
   const ce = ctx.modulo.ce.find((c) => c.codigo === q.ce);
-  return `${ce?.ra || q.ra || ''} · CE ${q.ce || '—'} · nivel ${NIVELES[q.nivel] || '—'}`;
+  return `${ce?.ra || q.ra || ''} · CE ${q.ce || '—'}${ce ? ` (${evaluacionTexto(ce.ev)}, ${ce.instrumento})` : ''} · nivel ${NIVELES[q.nivel] || '—'}`;
+}
+
+// Línea de la fuente en el Word corregido: dónde está la respuesta y de qué CE y evaluación es la pregunta.
+function lineaFuente(q, ctx) {
+  const ce = ctx.modulo.ce.find((c) => c.codigo === q.ce);
+  const deCE = ce ? `  ·  CE ${ce.codigo}, ${evaluacionTexto(ce.ev)}` : '';
+  return [run('Fuente: ', { b: true, tam: 9, color: '1F4E79' }), run(q.fuente + deCE, { tam: 9, color: '1F4E79' })];
 }
 
 function tablillaWord(ex, soluciones) {
@@ -151,18 +158,28 @@ function tablillaWord(ex, soluciones) {
 function informeWord(ex, ctx) {
   const c = cobertura(ctx.modulo, ex);
   const out = [];
+  const evEx = ex.clase === 'final' || ex.clase === 'extraordinaria' ? 'cualquier evaluación' : `la ${ex.ev}.ª evaluación`;
+  const AN = [0.9, 1.7, 1.4, 1.1, 1.1, 1.3, 1.4, 7.3];
   out.push(p([run('Informe de RA y CE del examen', { b: true, tam: 14 })], { saltoAntes: true, despues: 2 }));
-  out.push(p([run(`CE que la programación evalúa con prueba escrita (PE) en este examen: ${c.objetivo.length}. Cubiertos: ${c.cubiertos.length} (${Math.round(c.pct * 100)} %).`, { tam: 10 })], { despues: 8 }));
+  const cesNota = c.cesNota.map((x) => x.codigo).join(', ') || 'ninguno';
+  out.push(p([run(`CE preguntados: ${c.usados.length}${c.otrasEv.ces.length ? `, ${c.otrasEv.ces.length} de otras evaluaciones (${c.otrasEv.preguntas.length} de ${c.porPregunta.length} preguntas)` : ''}. Todas las preguntas cuentan en la nota del examen, sean del CE y la evaluación que sean. La nota del examen se pone en los CE de prueba escrita de ${evEx}: ${cesNota}.`, { tam: 10 })], { despues: 8 }));
   out.push(tabla([
-    ['Nº', 'Tipo', 'Nivel', 'RA', 'CE', 'Criterio de evaluación'].map((t, k) => ({ c: p([run(t, { b: true, tam: 9 })], { despues: 0 }), ancho: [1, 1.9, 1.5, 1.2, 1.2, 10][k], sombra: GRIS })),
-    ...c.porPregunta.map((q) => [String(q.n), q.tipo === 'test' ? 'Test' : 'Desarrollo', NIVELES[q.nivel] || '—', q.ra, q.ce, q.textoCE].map((t, k) => ({ c: p([run(t, { tam: 9 })], { despues: 0 }), ancho: [1, 1.9, 1.5, 1.2, 1.2, 10][k] }))),
-  ], { anchos: [1, 1.9, 1.5, 1.2, 1.2, 10] }));
-  out.push(p([run('CE cubiertos', { b: true, tam: 11 })], { antes: 12, despues: 4 }));
-  if (!c.cubiertos.length) out.push(p('Ninguno.'));
-  c.cubiertos.forEach((x) => out.push(p([run(`${x.codigo} (${x.ra}) `, { b: true, tam: 10 }), run(`${x.texto} `, { tam: 10 }), run(`→ pregunta${x.preguntas.length > 1 ? 's' : ''} ${x.preguntas.join(', ')}`, { tam: 10, color: '006100' })], { despues: 3, sangria: 0.4 })));
-  out.push(p([run('CE sin cubrir', { b: true, tam: 11 })], { antes: 10, despues: 4 }));
-  if (!c.noCubiertos.length) out.push(p([run('Ninguno: el examen cubre todos los CE de prueba escrita.', { tam: 10, color: '006100' })]));
-  c.noCubiertos.forEach((x) => out.push(p([run(`${x.codigo} (${x.ra}) `, { b: true, tam: 10, color: 'C00000' }), run(x.texto, { tam: 10 })], { despues: 3, sangria: 0.4 })));
+    ['Nº', 'Tipo', 'Nivel', 'RA', 'CE', 'Evaluación', 'Instrumento', 'Criterio de evaluación'].map((t, k) => ({ c: p([run(t, { b: true, tam: 9 })], { despues: 0 }), ancho: AN[k], sombra: GRIS })),
+    ...c.porPregunta.map((q) => [String(q.n), q.tipo === 'test' ? 'Test' : 'Desarrollo', NIVELES[q.nivel] || '—', q.ra, q.ce, q.ev ? `${q.ev}.ª` : '—', q.instrumento, q.textoCE].map((t, k) => ({ c: p([run(t, { tam: 9, b: k === 5 && q.otraEv })], { despues: 0 }), ancho: AN[k] }))),
+  ], { anchos: AN }));
+  const linea = (x, color) => p([run(`${x.codigo} (${x.ra} · ${evaluacionTexto(x.ev)} · ${x.instrumento}) `, { b: true, tam: 10, color }), run(`${x.texto} `, { tam: 10 }), run(`→ pregunta${x.preguntas.length > 1 ? 's' : ''} ${x.preguntas.join(', ')}`, { tam: 10, color: '006100' })], { despues: 3, sangria: 0.4 });
+  const propios = c.usados.filter((x) => !x.otraEv);
+  out.push(p([run(ex.clase === 'final' || ex.clase === 'extraordinaria' ? 'CE preguntados' : `CE de ${evEx}`, { b: true, tam: 11 })], { antes: 12, despues: 4 }));
+  if (!propios.length) out.push(p([run('Ninguno.', { tam: 10 })]));
+  propios.forEach((x) => out.push(linea(x)));
+  if (c.otrasEv.ces.length) {
+    out.push(p([run('CE de otras evaluaciones (se vuelven a dar; cuentan en la nota del examen)', { b: true, tam: 11 })], { antes: 10, despues: 4 }));
+    c.otrasEv.ces.forEach((x) => out.push(linea(x, '1F4E79')));
+  }
+  if (c.noCubiertos.length) {
+    out.push(p([run(c.manual ? 'CE elegidos a mano sin preguntas' : `CE de prueba escrita de ${evEx} sin preguntas`, { b: true, tam: 11 })], { antes: 10, despues: 4 }));
+    c.noCubiertos.forEach((x) => out.push(p([run(`${x.codigo} (${x.ra}) `, { b: true, tam: 10, color: 'C00000' }), run(x.texto, { tam: 10 })], { despues: 3, sangria: 0.4 })));
+  }
   if (c.fuera.length) {
     out.push(p([run('Preguntas fuera de lo previsto', { b: true, tam: 11 })], { antes: 10, despues: 4 }));
     c.fuera.forEach((x) => out.push(p([run(`Pregunta ${x.n}: CE ${x.ce || '—'} (${x.motivo}).`, { tam: 10 })], { despues: 3, sangria: 0.4 })));

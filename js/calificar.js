@@ -344,14 +344,56 @@ export function vistaCalificacion(id) {
   function pintarSelector() {
     selectorCE({
       caja: $('#ces'), mods: [c.modulo], filtro: (x) => c.instrumento === 'USO' || x.instrumento === instrCE(c.instrumento), elegidos, utInicial: c.ut,
-      alCambiar: () => { c.ces = elegidos.map((x) => x.codigo); pintarRejilla(); guardar(); },
+      alCambiar: () => { c.ces = elegidos.map((x) => x.codigo); if (c.notaUnica) repartirNotaExamen(); pintarRejilla(); guardar(); },
     });
+  }
+
+  // Examen con una sola nota: la nota del examen (todas sus preguntas, también las de CE de otras evaluaciones)
+  // se pone igual en cada CE marcado, que son los de prueba escrita de la evaluación del examen.
+  function repartirNotaExamen() {
+    for (const fl of Object.values(c.filas)) {
+      if (fl.examen === undefined || fl.examen === null) continue;
+      fl.notas = {};
+      for (const x of c.ces) fl.notas[x] = fl.examen;
+    }
+  }
+
+  function pintarRejillaExamen(m, alumnos) {
+    $('#rejilla').innerHTML = `
+      <p class="mensaje info">Nota del examen (todas sus preguntas, también las de CE de otras evaluaciones). Se pone igual en cada CE marcado: ${c.ces.map(esc).join(', ')}.</p>
+      <div class="tabla-notas"><table>
+        <thead><tr><th>Alumno</th><th>Nota del examen</th><th>Comentario</th></tr></thead>
+        <tbody>${alumnos.map((a) => {
+          const fl = c.filas[a.clave] || {};
+          return `<tr><th scope="row">${nombreHTML(a.clave)}</th><td><input type="text" inputmode="decimal" class="nota" data-clave="${esc(a.clave)}" data-ce="examen" value="${esc(fl.examen ?? '')}" aria-label="${esc(a.clave)} nota del examen"></td>
+            <td><input type="text" class="com" data-clave="${esc(a.clave)}" value="${esc(fl.comentario || '')}" aria-label="Comentario ${esc(a.clave)}"></td></tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+    $$('#rejilla input.nota').forEach((inp) => inp.addEventListener('input', () => {
+      const fl = (c.filas[inp.dataset.clave] = c.filas[inp.dataset.clave] || { notas: {} });
+      const v = N.aNumero(inp.value);
+      const valido = inp.value === '' || (v !== null && v >= 0 && v <= 10);
+      inp.classList.toggle('invalido', !valido);
+      if (inp.value === '') { delete fl.examen; fl.notas = {}; } else if (valido) { fl.examen = v; fl.notas = Object.fromEntries(c.ces.map((x) => [x, v])); }
+      guardar();
+    }));
+    $$('#rejilla input.com').forEach((inp) => inp.addEventListener('input', () => {
+      const fl = (c.filas[inp.dataset.clave] = c.filas[inp.dataset.clave] || { notas: {} });
+      fl.comentario = inp.value;
+      guardar();
+    }));
+    $$('#rejilla input.nota').forEach((inp, k, todos) => inp.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter') return;
+      ev.preventDefault();
+      todos[k + 1]?.focus();
+    }));
   }
 
   function pintarRejilla() {
     const m = modulo(c.modulo);
     const alumnos = alumnosDe(m.grupo);
     if (!c.ces.length) { $('#rejilla').innerHTML = '<p class="vacio">Marca al menos un CE para poner notas.</p>'; return; }
+    if (c.notaUnica) { pintarRejillaExamen(m, alumnos); return; }
     $('#rejilla').innerHTML = `
       <div class="tabla-notas"><table>
         <thead><tr><th>Alumno</th>${c.ces.map((x) => `<th title="${esc(m.ce.find((y) => y.codigo === x)?.texto || '')}">${esc(x)}</th>`).join('')}<th>Comentario</th></tr></thead>

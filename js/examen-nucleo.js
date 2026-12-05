@@ -23,32 +23,59 @@ export const TIPOS_EXAMEN = {
 export const NIVELES = { 1: 'Básico', 2: 'Medio', 3: 'Alto' };
 export const LETRAS = ['A', 'B', 'C', 'D'];
 
-// CE que el examen debería evaluar según la programación: los de instrumento «PE» (prueba escrita)
-// de esa evaluación, o de todas en la final. Si Luis ha elegido otros a mano, mandan esos.
-export function cesObjetivo(modulo, examen) {
-  if (Array.isArray(examen.cesObjetivo)) return modulo.ce.filter((c) => examen.cesObjetivo.includes(c.codigo));
+// CE donde se pone la nota del examen: los de prueba escrita («PE») de la evaluación del examen, o de todas en la final.
+// La nota del examen sale de todas sus preguntas, también las de CE de otras evaluaciones (se vuelven a dar
+// porque hacen falta para entender lo de esta). En la calificación PE se pone la misma nota en cada uno de estos CE.
+export function cesQueCuentan(modulo, examen) {
   const todas = examen.clase === 'final' || examen.clase === 'extraordinaria';
   return modulo.ce.filter((c) => c.instrumento === 'PE' && (todas || Number(c.ev) === Number(examen.ev)));
 }
 
+// ¿Ha elegido Luis los CE a mano? Si no, los elige Claude según el material, sean de la evaluación que sean.
+export const cesAMano = (examen) => Array.isArray(examen.cesObjetivo) && examen.cesObjetivo.length > 0;
+
+// CE de referencia para medir la cobertura: los elegidos a mano o, si no, los que cuentan para la nota.
+export function cesObjetivo(modulo, examen) {
+  if (cesAMano(examen)) return modulo.ce.filter((c) => examen.cesObjetivo.includes(c.codigo));
+  return cesQueCuentan(modulo, examen);
+}
+
+export const evaluacionTexto = (ev) => (ev ? `${ev}.ª evaluación` : 'evaluación sin datos');
+const esFinal = (examen) => examen.clase === 'final' || examen.clase === 'extraordinaria';
+// ¿Es el CE de otra evaluación que la del examen? En la final entran todas, así que nunca.
+export const deOtraEvaluacion = (ce, examen) => !!ce && !esFinal(examen) && Number(ce.ev) !== Number(examen.ev);
+
 export function cobertura(modulo, examen) {
   const objetivo = cesObjetivo(modulo, examen);
+  const manual = cesAMano(examen);
   const preguntas = examen.preguntas || [];
   const porCE = new Map(objetivo.map((c) => [c.codigo, []]));
+  const usadosMap = new Map();
   const fuera = [];
   const porPregunta = preguntas.map((p, i) => {
     const ce = modulo.ce.find((c) => c.codigo === p.ce);
     const n = i + 1;
     if (porCE.has(p.ce)) porCE.get(p.ce).push(n);
-    else fuera.push({ n, ce: p.ce || '', motivo: !ce ? 'CE que no existe en el módulo' : ce.instrumento !== 'PE' ? `en la programación se evalúa con ${ce.instrumento}` : `es de la ${ce.ev}.ª evaluación` });
-    return { n, tipo: p.tipo, ra: ce?.ra || p.ra || '', ce: p.ce || '', textoCE: ce?.texto || '', nivel: p.nivel || null };
+    if (!ce) fuera.push({ n, ce: p.ce || '', motivo: 'CE que no existe en el módulo' });
+    else {
+      if (manual && !porCE.has(p.ce)) fuera.push({ n, ce: p.ce, motivo: 'no está entre los CE elegidos a mano' });
+      if (!usadosMap.has(ce.codigo)) usadosMap.set(ce.codigo, []);
+      usadosMap.get(ce.codigo).push(n);
+    }
+    return { n, tipo: p.tipo, ra: ce?.ra || p.ra || '', ce: p.ce || '', textoCE: ce?.texto || '', nivel: p.nivel || null, ev: ce?.ev ?? null, instrumento: ce?.instrumento || '', otraEv: deOtraEvaluacion(ce, examen) };
   });
   const cubiertos = objetivo.filter((c) => porCE.get(c.codigo).length).map((c) => ({ ...c, preguntas: porCE.get(c.codigo) }));
   const noCubiertos = objetivo.filter((c) => !porCE.get(c.codigo).length);
+  // Todos los CE que pregunta el examen, en el orden de la programación, con su evaluación.
+  const usados = modulo.ce.filter((c) => usadosMap.has(c.codigo)).map((c) => ({ ...c, preguntas: usadosMap.get(c.codigo), otraEv: deOtraEvaluacion(c, examen) }));
+  // Aviso: preguntas de CE de otras evaluaciones (cuentan en la nota del examen igual que las demás).
+  const otrasEv = { ces: usados.filter((c) => c.otraEv), preguntas: porPregunta.filter((q) => q.otraEv) };
+  // CE de la calificación PE: reciben la nota del examen.
+  const cesNota = cesQueCuentan(modulo, examen);
   const ras = [...new Set(objetivo.map((c) => c.ra))].map((ra) => ({
     ra, total: objetivo.filter((c) => c.ra === ra).length, cubiertos: cubiertos.filter((c) => c.ra === ra).length,
   }));
-  return { objetivo, porPregunta, cubiertos, noCubiertos, fuera, ras, pct: objetivo.length ? cubiertos.length / objetivo.length : 0 };
+  return { objetivo, manual, porPregunta, cubiertos, noCubiertos, usados, otrasEv, cesNota, fuera, ras, pct: objetivo.length ? cubiertos.length / objetivo.length : 0 };
 }
 
 // Puntuación: el test vale «puntosTest» repartidos a partes iguales; cada error resta 1/penaliza de pregunta.

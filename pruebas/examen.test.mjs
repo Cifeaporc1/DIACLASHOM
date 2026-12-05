@@ -15,7 +15,21 @@ const ex = { clase: 'parcial', ev: 1, preguntas: [T(pe1[0]), T(pe1[0]), T(otroCE
 const c = X.cobertura(m79, ex);
 ok('cubiertos', c.cubiertos.map((x) => [x.codigo, x.preguntas]), [[pe1[0], [1, 2]], [pe1[1], [4]]]);
 ok('no cubiertos', c.noCubiertos.map((x) => x.codigo), pe1.slice(2));
-ok('fuera de alcance', c.fuera.map((x) => x.n), [3]);
+ok('CE de otro instrumento: no está fuera, Claude elige por el material', c.fuera.map((x) => x.n), []);
+ok('CE preguntados, con su evaluación', c.usados.map((x) => [x.codigo, x.ev]), m79.ce.filter((x) => [pe1[0], pe1[1], otroCE].includes(x.codigo)).map((x) => [x.codigo, x.ev]));
+ok('la nota del examen va a los CE PE de su evaluación', c.cesNota.map((x) => x.codigo), pe1);
+ok('pregunta de otro instrumento de la misma evaluación: no es de otra evaluación', c.porPregunta[2].otraEv, m79.ce.find((x) => x.codigo === otroCE).ev !== 1);
+const pe2 = m79.ce.find((x) => x.instrumento === 'PE' && x.ev === 2).codigo;
+const cEv2 = X.cobertura(m79, { clase: 'parcial', ev: 2, preguntas: [T(pe1[0]), T(pe2), T(pe1[1])] });
+ok('examen de 2.ª con CE de la 1.ª: sale con su evaluación, sin errores', [cEv2.fuera.length, cEv2.porPregunta[0].ev], [0, 1]);
+ok('aviso: CE y preguntas de otras evaluaciones', [cEv2.otrasEv.ces.map((x) => x.codigo), cEv2.otrasEv.preguntas.map((q) => q.n)], [[pe1[0], pe1[1]], [1, 3]]);
+ok('examen de 2.ª: la nota va a los CE PE de la 2.ª', cEv2.cesNota.every((x) => x.ev === 2 && x.instrumento === 'PE'), true);
+ok('final: ninguna pregunta es de otra evaluación', X.cobertura(m79, { clase: 'final', ev: 2, preguntas: [T(pe1[0]), T(pe2)] }).otrasEv.preguntas.length, 0);
+ok('final: la nota va a los PE de todas', X.cobertura(m79, { clase: 'final', ev: 2, preguntas: [] }).cesNota.length, m79.ce.filter((x) => x.instrumento === 'PE').length);
+const cMano = X.cobertura(m79, { clase: 'parcial', ev: 1, cesObjetivo: [pe1[0]], preguntas: [T(pe1[0]), T(otroCE), T('9.z')] });
+ok('a mano: fuera lo no elegido y lo que no existe', cMano.fuera.map((x) => x.n), [2, 3]);
+ok('lista vacía = los elige Claude', X.cesAMano({ cesObjetivo: [] }), false);
+ok('CE inexistente: fuera', X.cobertura(m79, { clase: 'parcial', ev: 1, preguntas: [T('9.z')] }).fuera.map((x) => x.motivo), ['CE que no existe en el módulo']);
 ok('RA de cada pregunta', c.porPregunta[0].ra, m79.ce.find((x) => x.codigo === pe1[0]).ra);
 // Puntuación
 const ex2 = { puntosTest: 6, penaliza: 3, preguntas: [...Array(12)].map(() => T('1.a', 1)).concat([Dz('1.a'), Dz('1.a')]) };
