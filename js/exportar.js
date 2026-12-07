@@ -82,7 +82,7 @@ export function construirHojas(opciones = {}) {
         else if (f.asiste === 'justificada') { origen = 'Falta justificada (no cuenta)'; peso = 0; }
         else if (f.noPreparado) { nota = 0; origen = 'No vino preparado de encargado'; }
         else if (f.rol === 'encargado') { nota = r2(nEnc); peso = 2; origen = 'Encargado'; }
-        else nota = r2(f.valor);
+        else { const d = N.valorPractica(f); nota = r2(d?.valor); if (d?.enc !== undefined && d?.enc !== null) origen = d.prof !== undefined && d.prof !== null ? `Práctica: media de tu nota (${r2(d.prof)}) y la del encargado (${r2(d.enc)})` : `Práctica: solo nota del encargado (${r2(d.enc)})`; }
         if (nota === '' && !f.asiste && !f.noPreparado) continue;
         notas.push({ Fecha: fecha(p.fecha), 'Módulo': etiqueta(c.modulo), 'Evaluación': ce?.ev || '', RA: ce?.ra || '', CE: c.codigo, Instrumento: 'PP', Alumno: al(clave), Origen: origen, Nota: nota, Peso: peso, Comentario: f.comentario || '' });
       }
@@ -130,13 +130,22 @@ export function construirHojas(opciones = {}) {
   for (const m of modulos()) {
     for (const a of alumnosDe(m.grupo)) {
       for (let ev = 1; ev <= m.evaluaciones; ev++) {
-        const e = N.notaEvaluacion(m, ev, a.clave, ctx);
+        const bo = N.notaBoletin(m, ev, a.clave, ctx);
+        const e = bo.ce;
         const fila = { 'Módulo': etiqueta(m.codigo), 'Evaluación': ev, Alumno: al(a.clave), ...columnasRA() };
         for (const r of e.ras) fila[r.codigo] = r2(r.valor);
         Object.assign(fila, {
           'Ajuste actitud': r2(e.ajuste) || '', 'Nota real': r2(e.real), 'Boletín': e.boletinTexto === '—' ? '' : e.boletinTexto,
           Estado: e.perdidaEC ? 'Pierde evaluación continua' : e.sinLibreta ? 'NE: sin libreta de prácticas' : e.completa ? (e.faltanCE ? `Faltan ${e.faltanCE} CE` : 'Completa') : 'Provisional',
           'Faltas sin justificar (ev.)': r2(N.faltasDe(m, ev, a.clave, ctx).injustificadas), 'Faltas acumuladas': r2(e.faltas.total),
+        });
+        for (const p of bo.ap.partes) {
+          fila[`${p.nombre} ${Math.round(p.peso * 100)} %`] = r2(p.valor);
+          fila[`${p.nombre}: aclaración`] = [p.manual !== null ? `Puesta a mano (calculada ${p.calculada === null ? '—' : r2(p.calculada)})` : '', p.aclaracion].filter(Boolean).join('. ');
+        }
+        Object.assign(fila, {
+          'Nota por apartados': r2(bo.ap.real), 'Boletín por apartados': bo.ap.boletinTexto === '—' ? '' : bo.ap.boletinTexto,
+          'Al boletín': bo.modelo === 'apartados' ? 'Apartados' : 'CE y RA', 'Boletín elegido': bo.boletinTexto === '—' ? '' : bo.boletinTexto,
         });
         evaluaciones.push(fila);
         const fa = N.faltasDe(m, ev, a.clave, ctx);

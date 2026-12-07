@@ -85,7 +85,8 @@ export function vistaFinal(codigoModulo) {
   const m = modulo(codigoModulo);
   if (!m) return marco('Nota final', '<p class="vacio">No encontrado.</p>', { volver: '#/notas', pestana: 'notas' });
   const c = ctx();
-  const filas = alumnosDe(m.grupo).map((a) => ({ a, f: N.notaFinal(m, a.clave, c) }));
+  const filas = alumnosDe(m.grupo).map((a) => ({ a, f: N.notaFinal(m, a.clave, c), evs: Array.from({ length: m.evaluaciones }, (_, i) => N.notaBoletin(m, i + 1, a.clave, c)) }));
+  const evsN = Array.from({ length: m.evaluaciones }, (_, i) => i + 1);
   const candidatos = filas.filter((x) => x.f.candidatoMH).sort((x, y) => (y.f.mediaRA ?? 0) - (x.f.mediaRA ?? 0));
   const maxMH = Math.max(1, Math.floor(filas.length * 0.1));
   marco(`Nota final · ${etiqueta(m.codigo)}`, `
@@ -95,9 +96,10 @@ export function vistaFinal(codigoModulo) {
       ${m.grupo === 'G1' ? ' En 1.º la FC de junio es informativa (NE + nota): la nota final se pone al terminar la empresa en 2.º.' : ''}</p>
     </div>
     <div class="tabla-notas resumen"><table>
-      <thead><tr><th>Alumno</th><th>Final</th><th>FC real</th><th>FC</th><th>Empresa</th><th>Caso</th><th>Propuesta</th><th>MH</th></tr></thead>
-      <tbody>${filas.map(({ a, f }) => `<tr data-ir="#/final-alumno/${esc(m.codigo)}/${esc(a.clave)}">
+      <thead><tr><th>Alumno</th>${evsN.map((n) => `<th>${n}.ª ev.<br><small>${N.modeloBoletin(m, n, c) === 'apartados' ? 'apartados' : 'CE/RA'}</small></th>`).join('')}<th>Final</th><th>FC real</th><th>FC</th><th>Empresa</th><th>Caso</th><th>Propuesta</th><th>MH</th></tr></thead>
+      <tbody>${filas.map(({ a, f, evs }) => `<tr data-ir="#/final-alumno/${esc(m.codigo)}/${esc(a.clave)}">
         <th scope="row"><a href="#/final-alumno/${esc(m.codigo)}/${esc(a.clave)}">${nombreHTML(a.clave)}</a></th>
+        ${evs.map((b) => `<td class="${b.perdidaEC || (b.boletin !== null && b.boletin < 5) ? 'bajo' : ''}">${b.boletinTexto}${b.boletin !== null && !b.completa && !b.perdidaEC ? '<small>*</small>' : ''}</td>`).join('')}
         <td><strong>${f.consignada ?? (f.propuesta !== null ? `<span class="sub" style="display:inline">${f.propuesta}?</span>` : '')}</strong></td>
         <td>${fmt(f.fcReal)}</td>
         <td class="${f.fcBoletin !== null && f.fcBoletin < 5 ? 'bajo' : ''}">${f.fcBoletin ?? (f.completa ? '—' : '<small>faltan RA</small>')}</td>
@@ -107,7 +109,7 @@ export function vistaFinal(codigoModulo) {
         <td>${f.candidatoMH ? '★' : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    <p class="ayuda">Final: la nota que has consignado; con «?», la propuesta aún sin consignar. Toca un alumno para poner recuperaciones, empresa y nota.</p>
+    <p class="ayuda">Evaluaciones: el boletín de cada una, con el cálculo que hayas elegido para ella (* provisional). Final: la nota que has consignado; con «?», la propuesta aún sin consignar. Toca un alumno para poner recuperaciones, empresa y nota.</p>
     ${candidatos.length ? `<div class="mensaje info">Candidatos a mención honorífica (nota 10 sin RA recuperados), ordenados por la media de RA sin redondear: ${candidatos.map((x) => `${esc(nombre(x.a.clave))} (${fmt(x.f.mediaRA, 3)})`).join(', ')}. Máximo ${maxMH} en este grupo (10 %).</div>` : ''}
   `, { volver: '#/notas', pestana: 'notas' });
   $$('tr[data-ir]').forEach((tr) => tr.addEventListener('click', (ev) => { if (ev.target.tagName !== 'A') ir(tr.dataset.ir); }));
@@ -131,6 +133,15 @@ export function vistaFinalAlumno(codigoModulo, clave) {
   marco(`Final · ${nombre(clave)} · ${etiqueta(m.codigo)}`, `
     <div class="tarjeta notas-cabecera" id="cab-final"></div>
     <div id="avisos-final"></div>
+    <h2>Evaluaciones</h2>
+    ${(() => { const c = ctx(); return `<div class="tabla-notas"><table>
+      <thead><tr><th>Evaluación</th><th>Por CE/RA</th><th>Por apartados</th>${N.PARTES.map((p) => `<th>${esc(p.nombre)}<br><small>${Math.round(p.peso * 100)} %</small></th>`).join('')}<th>Boletín</th></tr></thead>
+      <tbody>${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => { const b = N.notaBoletin(m, n, clave, c); return `<tr>
+        <th scope="row"><a href="#/apartados-alumno/${esc(m.codigo)}/${esc(clave)}?ev=${n}">${evTexto(n)}</a></th>
+        <td>${fmt(b.ce.real)} <small>(${b.ce.boletinTexto})</small></td><td>${fmt(b.ap.real)} <small>(${b.ap.boletinTexto})</small></td>
+        ${b.ap.partes.map((p) => `<td class="${p.valor !== null && p.valor < 5 ? 'bajo' : ''}">${fmt(p.valor)}${p.manual !== null ? '<small>✎</small>' : ''}</td>`).join('')}
+        <td><strong>${b.boletinTexto}</strong> <small>${b.modelo === 'apartados' ? 'apartados' : 'CE/RA'}</small></td></tr>`; }).join('')}</tbody>
+    </table></div>`; })()}
     <h2>Resultados de aprendizaje</h2>
     <div class="tabla-notas"><table>
       <thead><tr><th>RA</th><th>Peso</th><th>Nota</th><th>Recuperación</th><th>Definitiva</th></tr></thead>

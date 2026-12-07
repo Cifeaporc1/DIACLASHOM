@@ -138,4 +138,81 @@ ok('con un RA recuperado: no es candidato', N.notaFinal(m79,A,ctx).candidatoMH, 
 ctx=todoMod(m79,(c)=>c.ra==='RA5'?null:6); ctx.practicas=ctx.practicas.filter(p=>Object.values(p.filas)[0].valor!==null); ctx.calificaciones=ctx.calificaciones.filter(c=>Object.values(c.filas)[0].notas[c.ces[0]]!==null);
 f=N.notaFinal(m79,A,ctx); ok('sin RA5: FC sin calcular', f.fcReal, null); ok('incompleta', f.completa, false);
 
+// ---------- Nota del encargado en la práctica (07-12-2026) ----------
+ctx={apartadosLibreta, practicas:[prac('a',C2d,{valor:6,valorEnc:8}),prac('b',C2d,{valor:7})]};
+ok('práctica con nota tuya 6 y del encargado 8 → 7; con otra de 7 → CE 7', N.notaCE(m79,ce(m79,'2.d'),A,ctx).valor, 7);
+ok('solo nota del encargado: cuenta esa', N.valorPractica({valorEnc:9}).valor, 9);
+ok('falta: el encargado no cambia el 0', N.valorPractica({asiste:'falta',valorEnc:9}).valor, 0);
+
+// ---------- Nota por apartados ----------
+// 1279: CE de la 1.ª ev. de cada instrumento
+const ev1 = (ins)=>m79.ce.find(c=>c.ev===1&&c.instrumento===ins).codigo;
+const pe1=ev1('PE'), pp1=ev1('PP'), tp1=ev1('TP');
+const pe2=m79.ce.find(c=>c.ev===2&&c.instrumento==='PE').codigo;
+const CP=[{modulo:'1279',codigo:pp1}];
+const base = () => ({ apartadosLibreta,
+  calificaciones:[
+    {id:'c1',instrumento:'PE',modulo:'1279',ces:[pe1],notaUnica:true,examen:'ex1',filas:{[A]:{examen:6,notas:{[pe1]:6}}}},
+    {id:'c2',instrumento:'PE',modulo:'1279',ces:[pe1],filas:{[A]:{notas:{[pe1]:8}}}},
+    {id:'c3',instrumento:'PE',modulo:'1279',ces:[pe2],filas:{[A]:{notas:{[pe2]:1}}}},
+    {id:'c4',instrumento:'PE',modulo:'1279',ces:[pe1],examen:'exR',notaUnica:true,filas:{[A]:{examen:2}}},
+    {id:'c5',instrumento:'TP',modulo:'1279',ces:[tp1],filas:{[A]:{notas:{[tp1]:9}}}},
+  ],
+  examenes:[{id:'ex1',tipo:'examen',modulo:'1279',ev:1,clase:'parcial',preguntas:[{ce:pe1},{ce:pe2}]},{id:'exR',tipo:'examen',modulo:'1279',ev:1,clase:'recuperacion',preguntas:[]}],
+  practicas:[prac('a',CP,{valor:6,valorEnc:8}),prac('b',CP,{rol:'encargado',items:[5,5,5,5,5]}),prac('c',CP,{asiste:'justificada'})],
+  libretas:[{grupo:'G2',ev:1,filas:{[A]:{entregada:true,apartados:[10,10,5,5,5]}}}],
+});
+ctx=base();
+let ap=N.notaApartados(m79,1,A,ctx);
+const parte=(id)=>ap.partes.find(p=>p.id===id);
+ok('examen: media de las PE de la 1.ª (6 y 8), sin la de la 2.ª ni la recuperación', parte('examen').valor, 7);
+ok('examen: CE valorados del examen de la app = los de sus preguntas', parte('examen').items[0].ces.join(','), [pe1,pe2].filter((x,i,a)=>a.indexOf(x)===i).sort((x,y)=>m79.ce.findIndex(c=>c.codigo===x)-m79.ce.findIndex(c=>c.codigo===y)).join(','));
+// prácticas: (7×1 + 5×2 + 9×1)/4 = 6,5
+ok('prácticas: media(6,8)=7 ×1, encargado 5 ×2, trabajo 9 ×1 → 6,5', parte('practicas').valor, 6.5);
+ok('libreta: 10,10,5,5,5 al 20 % → 7', parte('libreta').valor, 7);
+ok('actitud sin nota: vacía', parte('actitud').valor, null);
+// provisional sin actitud: (7×.45+6,5×.2+7×.2)/.85
+ok('sin actitud: provisional sobre lo que hay', ap.real, Math.round((7*.45+6.5*.2+7*.2)/.85*100)/100);
+ok('sin actitud: no completa', ap.completa, false);
+ctx.apartados=[{modulo:'1279',ev:1,filas:{[A]:{actitud:{nota:8}}}}];
+ap=N.notaApartados(m79,1,A,ctx);
+ok('completa: 7×0,45 + 6,5×0,2 + 7×0,2 + 8×0,15 = 7,05', ap.real, 7.05);
+ok('boletín 7', ap.boletinTexto, '7');
+ctx.apartados[0].filas[A].examen={nota:9,aclaracion:'Revisada la pregunta 12'};
+ap=N.notaApartados(m79,1,A,ctx);
+ok('nota a mano del examen sustituye a la calculada', parte('examen').valor, 9);
+ok('guarda la calculada al lado', parte('examen').calculada, 7);
+ok('aclaración', parte('examen').aclaracion, 'Revisada la pregunta 12');
+ok('total con el examen a mano: 7,95', ap.real, 7.95);
+ok('boletín 8 (7,95 redondea arriba)', ap.boletin, 8);
+// libreta no entregada → NE (imprescindible)
+ctx.libretas[0].filas[A]={entregada:false};
+ap=N.notaApartados(m79,1,A,ctx);
+ok('libreta no entregada: NE', ap.boletinTexto, 'NE');
+ctx.apartados[0].filas[A].libreta={nota:3,aclaracion:'Entregada tarde'};
+ap=N.notaApartados(m79,1,A,ctx);
+ok('libreta no entregada pero con nota a mano: cuenta esa', ap.boletinTexto, String(N.redondear(ap.real)));
+// faltas
+ctx.faltas=[{modulo:'1279',ev:1,filas:{[A]:{injustificadas:50}}}];
+ok('más del 30 % de faltas: NE', N.notaApartados(m79,1,A,ctx).boletinTexto, 'NE');
+// qué va al boletín
+ctx=base(); ctx.apartados=[{modulo:'1279',ev:1,filas:{[A]:{actitud:{nota:8}}}}];
+let b=N.notaBoletin(m79,1,A,ctx);
+ok('por defecto el boletín es el de CE/RA', b.modelo, 'ce');
+ok('…y su nota es la de CE/RA', b.real, b.ce.real);
+ctx.apartados[0].boletin='apartados';
+b=N.notaBoletin(m79,1,A,ctx);
+ok('elegido apartados: boletín por apartados', b.real, 7.05);
+ok('…y sigue dando la de CE/RA para comparar', b.ce.real, N.notaEvaluacion(m79,1,A,ctx).real);
+// práctica común de dos módulos (1274 y 1276): cuenta en cada módulo según la evaluación de sus CE
+const pp74=m74.ce.find(c=>c.ev===1&&c.instrumento==='PP').codigo, pp76=m76.ce.find(c=>c.ev===2&&c.instrumento==='PP')?.codigo;
+if (pp76) {
+  const B='ALUPRIGASA1';
+  const pc={fecha:'x',ces:[{modulo:'1274',codigo:pp74},{modulo:'1276',codigo:pp76}],filas:{[B]:{valor:6}}};
+  ctx={apartadosLibreta,practicas:[pc]};
+  ok('práctica común: en 1274 cuenta en la 1.ª', N.notaApartados(m74,1,B,ctx).partes[1].valor, 6);
+  ok('práctica común: en 1276 no cuenta en la 1.ª', N.notaApartados(m76,1,B,ctx).partes[1].valor, null);
+  ok('práctica común: en 1276 cuenta en la 2.ª', N.notaApartados(m76,2,B,ctx).partes[1].valor, 6);
+}
+
 console.log(fallos? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

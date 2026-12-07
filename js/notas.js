@@ -14,6 +14,17 @@
 //    con peso 1, tanto si el CE es PP (como un día de prácticas) como si es TP (como un trabajo).
 //  - Evaluación: nota real = media ponderada de los RA de la evaluación + ajuste de actitud (−1 a +1),
 //    con dos decimales. Boletín = real redondeada (x,5 sube), mínimo 1, máximo 4 si algún RA < 5.
+//  - Práctica de un día con nota del profesor y nota del encargado: cuenta la media de las dos (07-12-2026).
+//
+// Nota por apartados (pedida por Luis el 07-12-2026, en los tres módulos, junto al cálculo por CE/RA):
+//    Examen 45 % · Prácticas 20 % · Libreta 20 % · Faltas y actitud 15 %. Luis elige cuál de los dos cálculos va al boletín.
+//  - Examen: media de las pruebas escritas (PE) de la evaluación. Las recuperaciones y finales no entran aquí.
+//  - Prácticas: media ponderada de las prácticas de la evaluación con las mismas reglas que el CE PP
+//    (encargado ×2, falta 0, justificada no cuenta, no preparado 0) más los trabajos (TP), la observación directa (OD)
+//    y el uso de CIFEAFARM de la evaluación, cada uno como una nota más con peso 1.
+//  - Libreta: la nota de la libreta de la evaluación (sus apartados ponderados).
+//  - Faltas y actitud: la pone Luis a mano; la app solo le enseña las faltas.
+//  - Cada apartado admite una nota a mano que sustituye a la calculada y una aclaración (por si hay reclamación).
 
 export const INSTRUMENTOS = {
   PE: 'Prueba escrita',
@@ -80,6 +91,24 @@ function notasUso(mod, ce, clave, ctx, out) {
   return v;
 }
 
+// Valor de un día de prácticas para un alumno: { valor, peso, motivo } o null si ese día no cuenta.
+export function valorPractica(f) {
+  if (!f) return null;
+  if (f.asiste === 'falta') return { valor: 0, peso: 1, motivo: 'Falta sin justificar' };
+  if (f.asiste === 'justificada') return null;
+  if (f.noPreparado) return { valor: 0, peso: 1, motivo: 'No vino preparado de encargado' };
+  if (f.rol === 'encargado') {
+    const n = notaEncargado(f.items);
+    return n === null ? null : { valor: n, peso: 2, motivo: 'Encargado' };
+  }
+  const prof = aNumero(f.valor);
+  const enc = aNumero(f.valorEnc);
+  if (prof !== null && enc !== null) return { valor: (prof + enc) / 2, peso: 1, motivo: `Práctica (tu nota ${prof} · encargado ${enc})`, prof, enc };
+  if (prof !== null) return { valor: prof, peso: 1, motivo: 'Práctica', prof };
+  if (enc !== null) return { valor: enc, peso: 1, motivo: 'Práctica (solo nota del encargado)', enc };
+  return null;
+}
+
 // ctx: { practicas, calificaciones, libretas, ajustes, apartadosLibreta }
 export function notaCE(mod, ce, clave, ctx) {
   const out = { codigo: ce.codigo, instrumento: ce.instrumento, peso: ce.peso, valor: null, estado: '', aportes: [] };
@@ -90,18 +119,10 @@ export function notaCE(mod, ce, clave, ctx) {
     const pares = [];
     for (const p of ctx.practicas || []) {
       if (!tieneCE(p.ces, mod.codigo, ce.codigo)) continue;
-      const f = p.filas?.[clave];
-      if (!f) continue;
-      if (f.asiste === 'falta') { pares.push([0, 1]); out.aportes.push({ fecha: p.fecha, valor: 0, peso: 1, motivo: 'Falta sin justificar' }); continue; }
-      if (f.asiste === 'justificada') continue;
-      if (f.noPreparado) { pares.push([0, 1]); out.aportes.push({ fecha: p.fecha, valor: 0, peso: 1, motivo: 'No vino preparado de encargado' }); continue; }
-      if (f.rol === 'encargado') {
-        const n = notaEncargado(f.items);
-        if (n !== null) { pares.push([n, 2]); out.aportes.push({ fecha: p.fecha, valor: n, peso: 2, motivo: 'Encargado' }); }
-        continue;
-      }
-      const v = aNumero(f.valor);
-      if (v !== null) { pares.push([v, 1]); out.aportes.push({ fecha: p.fecha, valor: v, peso: 1, motivo: 'Práctica' }); }
+      const d = valorPractica(p.filas?.[clave]);
+      if (!d) continue;
+      pares.push([d.valor, d.peso]);
+      out.aportes.push({ fecha: p.fecha, valor: d.valor, peso: d.peso, motivo: d.motivo });
     }
     for (const v of notasUso(mod, ce, clave, ctx, out)) pares.push([v, 1]);
     out.valor = mediaPonderada(pares);
@@ -215,6 +236,142 @@ export function notaEvaluacion(mod, ev, clave, ctx) {
   };
 }
 
+// ---------- Nota por apartados ----------
+
+export const PARTES = [
+  { id: 'examen', nombre: 'Examen', peso: 0.45 },
+  { id: 'practicas', nombre: 'Prácticas', peso: 0.2 },
+  { id: 'libreta', nombre: 'Libreta', peso: 0.2 },
+  { id: 'actitud', nombre: 'Faltas y actitud', peso: 0.15 },
+];
+export const MODELOS = { ce: 'Cálculo por CE y RA', apartados: 'Cálculo por apartados' };
+
+const ceDe = (mod, codigo) => mod.ce.find((c) => c.codigo === codigo);
+const tocaEv = (mod, codigos, ev) => (codigos || []).some((x) => Number(ceDe(mod, x)?.ev) === Number(ev));
+const media = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+
+export function registroApartados(mod, ev, ctx) {
+  return (ctx.apartados || []).find((x) => x.modulo === mod.codigo && Number(x.ev) === Number(ev));
+}
+// Qué cálculo va al boletín en ese módulo y evaluación. Por defecto, el de CE y RA (el de siempre).
+export function modeloBoletin(mod, ev, ctx) {
+  return registroApartados(mod, ev, ctx)?.boletin === 'apartados' ? 'apartados' : 'ce';
+}
+
+// Nota de un alumno en una calificación: la nota única del examen o la media de sus CE.
+function notaDeCalificacion(c, clave) {
+  const fl = c.filas?.[clave];
+  if (!fl) return null;
+  const unica = aNumero(fl.examen);
+  if (c.notaUnica && unica !== null) return unica;
+  return media((c.ces || []).map((x) => aNumero(fl.notas?.[x])).filter((x) => x !== null));
+}
+
+// Evaluación a la que pertenece una prueba escrita y si cuenta en la nota de esa evaluación.
+function evDePE(mod, c, ctx) {
+  const ex = c.examen ? (ctx.examenes || []).find((x) => x.id === c.examen) : null;
+  if (ex) return { ex, cuenta: !ex.clase || ex.clase === 'parcial', ev: Number(ex.ev) };
+  const evs = [...new Set((c.ces || []).map((x) => Number(ceDe(mod, x)?.ev)).filter(Boolean))];
+  return { ex: null, cuenta: true, evs };
+}
+
+function parteExamen(mod, ev, clave, ctx) {
+  const items = [];
+  for (const c of ctx.calificaciones || []) {
+    if (c.instrumento !== 'PE' || c.modulo !== mod.codigo) continue;
+    const d = evDePE(mod, c, ctx);
+    if (!d.cuenta || (d.ex ? d.ev !== Number(ev) : !d.evs.includes(Number(ev)))) continue;
+    // CE que valora: los de sus preguntas si viene de un examen de la app; si no, los marcados en la calificación.
+    const codigos = d.ex?.preguntas?.length ? [...new Set(d.ex.preguntas.map((q) => q.ce).filter(Boolean))] : (c.ces || []);
+    const ces = mod.ce.filter((x) => codigos.includes(x.codigo)).map((x) => x.codigo);
+    const ras = [...new Set(mod.ce.filter((x) => ces.includes(x.codigo)).map((x) => x.ra))];
+    const valor = notaDeCalificacion(c, clave);
+    items.push({ id: c.id, fecha: c.fecha, titulo: c.titulo || INSTRUMENTOS.PE, valor, peso: 1, ras, ces, comentario: c.filas?.[clave]?.comentario || '' });
+  }
+  return { items, calculada: media(items.map((x) => x.valor).filter((x) => x !== null)) };
+}
+
+function partePracticas(mod, ev, clave, ctx) {
+  const items = [];
+  for (const p of ctx.practicas || []) {
+    const ces = (p.ces || []).filter((x) => x.modulo === mod.codigo).map((x) => x.codigo);
+    if (!tocaEv(mod, ces, ev)) continue;
+    const f = p.filas?.[clave];
+    const d = valorPractica(f);
+    items.push({ id: p.id, tipo: 'practica', fecha: p.fecha, titulo: 'Práctica', ces, valor: d ? d.valor : null, peso: d ? d.peso : 0, motivo: d ? d.motivo : (f?.asiste === 'justificada' ? 'Falta justificada (no cuenta)' : 'Sin nota'), prof: d?.prof ?? null, enc: d?.enc ?? null, comentario: f?.comentario || '' });
+  }
+  for (const c of ctx.calificaciones || []) {
+    if (!['TP', 'OD', 'USO'].includes(c.instrumento) || c.modulo !== mod.codigo || !tocaEv(mod, c.ces, ev)) continue;
+    const v = notaDeCalificacion(c, clave);
+    items.push({ id: c.id, tipo: 'calificacion', fecha: c.fecha, titulo: c.titulo || INSTRUMENTOS[c.instrumento], instrumento: c.instrumento, ces: c.ces || [], valor: v, peso: v === null ? 0 : 1, motivo: INSTRUMENTOS[c.instrumento], comentario: c.filas?.[clave]?.comentario || '' });
+  }
+  items.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  return { items, calculada: mediaPonderada(items.filter((x) => x.valor !== null && x.peso).map((x) => [x.valor, x.peso])) };
+}
+
+function parteLibreta(mod, ev, clave, ctx) {
+  const l = (ctx.libretas || []).find((x) => x.grupo === mod.grupo && Number(x.ev) === Number(ev));
+  const fila = l?.filas?.[clave];
+  const apartados = ctx.apartadosLibreta || [];
+  const noEntregada = fila?.entregada === false;
+  return {
+    items: apartados.map((a, i) => ({ nombre: a.nombre || `Apartado ${i + 1}`, peso: a.peso, valor: aNumero(fila?.apartados?.[i]) })),
+    entregada: fila?.entregada ?? null,
+    noEntregada,
+    comentario: fila?.comentario || '',
+    calculada: noEntregada ? 0 : notaLibreta(fila, apartados),
+  };
+}
+
+function parteActitud(mod, ev, clave, ctx) {
+  return { items: [], faltasEv: faltasDe(mod, ev, clave, ctx), faltas: faltasHasta(mod, ev, clave, ctx), calculada: null };
+}
+
+export function notaApartados(mod, ev, clave, ctx) {
+  const reg = registroApartados(mod, ev, ctx);
+  const fila = reg?.filas?.[clave] || {};
+  const calc = {
+    examen: parteExamen(mod, ev, clave, ctx),
+    practicas: partePracticas(mod, ev, clave, ctx),
+    libreta: parteLibreta(mod, ev, clave, ctx),
+    actitud: parteActitud(mod, ev, clave, ctx),
+  };
+  const partes = PARTES.map((p) => {
+    const c = calc[p.id];
+    const m = aNumero(fila[p.id]?.nota);
+    const manual = m === null ? null : Math.max(0, Math.min(10, m));
+    return { ...p, ...c, manual, valor: manual !== null ? manual : c.calculada, aclaracion: fila[p.id]?.aclaracion || '' };
+  });
+  const con = partes.filter((p) => p.valor !== null);
+  const completa = con.length === partes.length;
+  let real = null;
+  let boletin = null;
+  if (con.length) {
+    const w = con.reduce((s, p) => s + p.peso, 0);
+    real = dosDecimales(Math.max(0, Math.min(10, con.reduce((s, p) => s + p.valor * p.peso, 0) / w)));
+    boletin = Math.max(1, redondear(real));
+  }
+  const faltas = faltasHasta(mod, ev, clave, ctx);
+  const perdidaEC = faltas.supera;
+  const lib = partes.find((p) => p.id === 'libreta');
+  // Libreta imprescindible: sin entregarla, NE (salvo que hayas puesto a mano la nota de la libreta).
+  const sinLibreta = !!mod.libretaImprescindible && lib.noEntregada && lib.manual === null;
+  if (sinLibreta) { real = null; boletin = null; }
+  return {
+    ev: Number(ev), partes, real, boletin, completa, faltas, perdidaEC, sinLibreta,
+    boletinTexto: perdidaEC || sinLibreta ? 'NE' : (boletin === null ? '—' : String(boletin)),
+  };
+}
+
+// Las dos notas de la evaluación y la que va al boletín según lo que haya elegido Luis.
+export function notaBoletin(mod, ev, clave, ctx) {
+  const ce = notaEvaluacion(mod, ev, clave, ctx);
+  const ap = notaApartados(mod, ev, clave, ctx);
+  const modelo = modeloBoletin(mod, ev, ctx);
+  const e = modelo === 'apartados' ? ap : ce;
+  return { modelo, ce, ap, real: e.real, boletin: e.boletin, boletinTexto: e.boletinTexto, completa: e.completa, perdidaEC: e.perdidaEC };
+}
+
 // ---------- Nota final del módulo ----------
 // RA definitivo = recuperación si la hay (sustituye, sin tope) o la nota del RA.
 // FC real = Σ(RA definitivo × peso) + ajuste de actitud final, que pone el profesor a mano (−1 a +1).
@@ -298,6 +455,8 @@ export function contexto(porTipo, listas) {
     ajustes: porTipo('ajuste'),
     faltas: porTipo('faltas'),
     finales: porTipo('final'),
+    apartados: porTipo('apartados'),
+    examenes: porTipo('examen'),
     apartadosLibreta: listas?.libretaApartados || [
       { peso: 0.25 }, { peso: 0.25 }, { peso: 0.25 }, { peso: 0.25 },
     ],

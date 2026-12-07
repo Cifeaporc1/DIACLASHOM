@@ -390,6 +390,12 @@ fieldset.campo legend, .campo > span { display: block; font-size: 0.9rem; color:
 .asiste.justificada { background: var(--ausente-fondo); border-color: var(--ausente); color: var(--ausente); }
 .caja-nota { width: 52px; height: 36px; border: 1px solid var(--borde); background: var(--superficie); border-radius: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .caja-nota.activa { border: 2px solid var(--acento); background: var(--acento-suave); }
+.caja-nota { line-height: 1.05; height: auto; min-height: 36px; }
+.caja-nota .nota-enc { display: block; font-size: 0.68rem; font-weight: 600; color: var(--texto-suave); }
+.teclado .modo-teclado button { flex: 1; padding: 6px 8px; }
+.teclado.modo-enc { outline: 2px dashed var(--acento); outline-offset: -2px; }
+.tabla-notas td small { margin-left: 2px; color: var(--texto-suave); }
+.tabla-notas td input.nota + small { display: block; font-size: 0.7rem; }
 .estrella, .coment { border: 0; background: none; font-size: 1.25rem; padding: 4px; color: var(--texto-suave); line-height: 1; }
 .coment { font-size: 1rem; opacity: 0.45; }
 .coment.activo { opacity: 1; }

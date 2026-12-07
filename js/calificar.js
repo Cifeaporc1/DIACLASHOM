@@ -85,6 +85,7 @@ export function vistaPractica(id) {
   const volver = sesion ? `#/sesion/${sesion.id}` : '#/notas';
   let actual = null;
   let medio = false;
+  let modoEnc = false; // el teclado pone la nota del encargado en vez de la tuya
 
   marco(`Práctica · ${fechaCorta(p.fecha)}`, `
     <div class="tarjeta">
@@ -93,10 +94,12 @@ export function vistaPractica(id) {
     </div>
     <div class="tarjeta turno" id="turno"></div>
     <div class="botones" style="margin-bottom:12px">${botonGrupos({ practica: p })}</div>
-    <p class="ayuda">Toca un alumno y después su nota. La estrella marca al encargado: ese día se valora con sus 5 ítems y cuenta doble. «Falta» y «No prep.» cuentan 0; «Justif.» no cuenta.</p>
+    <p class="ayuda">Toca un alumno y después su nota. La estrella marca al encargado: ese día se valora con sus 5 ítems y cuenta doble. «Falta» y «No prep.» cuentan 0; «Justif.» no cuenta.
+      Con «Nota del encargado» el teclado pone la que da el encargado a cada compañero (sale debajo, con «E»): si hay las dos, cuenta la media.</p>
     <div class="tarjeta"><ul class="lista practica" id="filas"></ul></div>
     <div class="teclado" id="teclado" aria-label="Teclado de notas">
       <div class="teclado-cab"><span id="t-actual">Elige un alumno</span><span class="estado-guardado" id="guardado"></span></div>
+      <div class="segmento modo-teclado" style="margin:0 0 6px"><button type="button" data-modo="prof" class="activo">Tu nota</button><button type="button" data-modo="enc">Nota del encargado</button></div>
       <div class="teclas">
         ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button type="button" data-n="${n}">${n}</button>`).join('')}
         <button type="button" data-medio class="${medio ? 'activo' : ''}">,5</button>
@@ -126,6 +129,12 @@ export function vistaPractica(id) {
     if (f.rol === 'encargado') { const n = N.notaEncargado(f.items); return n === null ? 'Enc.' : fmt(n, 1); }
     return f.valor === undefined || f.valor === null || f.valor === '' ? '' : fmt(Number(f.valor), 2);
   }
+  const hayEnc = (f) => f.valorEnc !== undefined && f.valorEnc !== null && f.valorEnc !== '' && !f.asiste && !f.noPreparado && f.rol !== 'encargado';
+  const cajaHTML = (f) => `${esc(textoNota(f))}${hayEnc(f) ? `<small class="nota-enc">E ${esc(fmt(Number(f.valorEnc), 2))}</small>` : ''}`;
+  function textoActual(f) {
+    const t = textoNota(f) || 'sin nota';
+    return hayEnc(f) ? `${t} · encargado ${fmt(Number(f.valorEnc), 2)} → cuenta ${fmt(N.valorPractica(f)?.valor, 2)}` : t;
+  }
 
   function pintarFilas() {
     $('#filas').innerHTML = alumnos.map((a) => {
@@ -136,7 +145,7 @@ export function vistaPractica(id) {
         <div class="item">
           <button type="button" class="crece clave sel" data-sel="${esc(a.clave)}" title="${esc(nombre(a.clave))}">${nombreCortoHTML(a.clave)}</button>
           <button type="button" class="asiste ${asiste[2]}" data-asiste="${esc(a.clave)}">${asiste[1]}</button>
-          <button type="button" class="caja-nota ${actual === a.clave ? 'activa' : ''}" data-sel="${esc(a.clave)}" aria-label="Nota">${esc(textoNota(f))}</button>
+          <button type="button" class="caja-nota ${actual === a.clave ? 'activa' : ''}" data-sel="${esc(a.clave)}" aria-label="Nota">${cajaHTML(f)}</button>
           <button type="button" class="estrella ${enc ? 'activo' : ''}" data-enc="${esc(a.clave)}" aria-pressed="${enc}" title="Encargado">${enc ? '★' : '☆'}</button>
           <button type="button" class="coment ${f.comentario ? 'activo' : ''}" data-com="${esc(a.clave)}" title="Comentario">💬</button>
         </div>
@@ -145,7 +154,7 @@ export function vistaPractica(id) {
         ${f.verComentario || f.comentario ? `<input type="text" class="comentario" data-comentario="${esc(a.clave)}" placeholder="Comentario" value="${esc(f.comentario || '')}">` : ''}
       </li>`;
     }).join('');
-    $('#t-actual').textContent = actual ? `${nombre(actual)}: ${textoNota(p.filas[actual] || {}) || 'sin nota'}` : 'Elige un alumno';
+    $('#t-actual').textContent = actual ? `${modoEnc ? 'Encargado → ' : ''}${nombre(actual)}: ${textoActual(p.filas[actual] || {})}` : (modoEnc ? 'Nota del encargado: elige un alumno' : 'Elige un alumno');
     pintarTurno();
     enlazar();
   }
@@ -267,16 +276,22 @@ export function vistaPractica(id) {
     if (f.rol === 'encargado' || f.noPreparado) return; // el encargado se valora con sus ítems; el no preparado es un 0
     let v = Number(b.dataset.n);
     if (medio && v < 10) v += 0.5;
-    f.valor = v;
+    if (modoEnc) f.valorEnc = v; else f.valor = v;
     delete f.asiste;
     actual = siguiente(actual) || actual;
     pintarFilas();
     guardar();
   }));
+  $$('#teclado [data-modo]').forEach((b) => b.addEventListener('click', () => {
+    modoEnc = b.dataset.modo === 'enc';
+    $$('#teclado [data-modo]').forEach((x) => x.classList.toggle('activo', x === b));
+    $('#teclado').classList.toggle('modo-enc', modoEnc);
+    pintarFilas();
+  }));
   $('#teclado [data-medio]').addEventListener('click', (ev) => { medio = !medio; ev.currentTarget.classList.toggle('activo', medio); });
   $('#teclado [data-borrar]').addEventListener('click', () => {
     if (!actual) return;
-    delete fila(actual).valor;
+    delete fila(actual)[modoEnc ? 'valorEnc' : 'valor'];
     pintarFilas();
     guardar();
   });
@@ -623,7 +638,8 @@ export function vistaNotas() {
   const m = modulo(modNotas);
   if (evNotas > m.evaluaciones) evNotas = 1;
   const c = ctx();
-  const filas = alumnosDe(m.grupo).map((a) => ({ a, e: N.notaEvaluacion(m, evNotas, a.clave, c) }));
+  const filas = alumnosDe(m.grupo).map((a) => { const b = N.notaBoletin(m, evNotas, a.clave, c); return { a, e: b.ce, b }; });
+  const modelo = N.modeloBoletin(m, evNotas, c);
   const evaluables = [
     ...D.porTipo('calificacion').filter((x) => x.modulo === m.codigo && (x.ces || []).some((code) => m.ce.find((y) => y.codigo === code)?.ev === evNotas))
       .map((x) => ({ fecha: x.fecha, titulo: x.titulo || N.INSTRUMENTOS[x.instrumento], sub: `${N.INSTRUMENTOS[x.instrumento]} · ${(x.ces || []).join(', ')}`, href: `#/calificacion/${x.id}` })),
@@ -636,6 +652,7 @@ export function vistaNotas() {
     <div class="segmento">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<button type="button" data-ev="${n}" class="${n === evNotas ? 'activo' : ''}">${evTexto(n)}</button>`).join('')}</div>
     <p class="ayuda">${esc(etiqueta(m.codigo))} · ${esc(m.nombre)} · ${esc(grupo(m.grupo)?.nombre || '')} · RA de esta evaluación: ${m.ra.filter((r) => r.ev === evNotas).map((r) => esc(r.codigo)).join(', ')}</p>
     <div class="botones dos">
+      <a class="boton" href="#/evaluacion/${esc(m.codigo)}?ev=${evNotas}">Notas por apartados de la ${evTexto(evNotas)}</a>
       <button class="boton" type="button" id="b-cal">Calificar trabajo, prueba u OD</button>
       <button class="boton secundario" type="button" id="b-lib">Libreta de la ${evTexto(evNotas)}</button>
       <button class="boton secundario" type="button" id="b-faltas">Faltas de la ${evTexto(evNotas)}</button>
@@ -644,16 +661,17 @@ export function vistaNotas() {
     </div>
     <h2>Alumnos</h2>
     <div class="tabla-notas resumen"><table>
-      <thead><tr><th>Alumno</th><th>Real</th><th>Boletín</th>${m.ra.filter((r) => r.ev === evNotas).map((r) => `<th>${esc(r.codigo)}</th>`).join('')}<th>Ajuste</th></tr></thead>
-      <tbody>${filas.map(({ a, e }) => `<tr data-ir="#/nota-alumno/${esc(m.codigo)}/${esc(a.clave)}?ev=${evNotas}">
+      <thead><tr><th>Alumno</th><th>Real<br><small>CE/RA</small></th><th>Real<br><small>apartados</small></th><th>Boletín<br><small>${modelo === 'apartados' ? 'apartados' : 'CE/RA'}</small></th>${m.ra.filter((r) => r.ev === evNotas).map((r) => `<th>${esc(r.codigo)}</th>`).join('')}<th>Ajuste</th></tr></thead>
+      <tbody>${filas.map(({ a, e, b }) => `<tr data-ir="#/nota-alumno/${esc(m.codigo)}/${esc(a.clave)}?ev=${evNotas}">
         <th scope="row"><a href="#/nota-alumno/${esc(m.codigo)}/${esc(a.clave)}?ev=${evNotas}">${nombreHTML(a.clave)}</a></th>
         <td><strong>${fmt(e.real)}</strong></td>
-        <td class="${e.perdidaEC || (e.boletin !== null && e.boletin < 5) ? 'bajo' : ''}">${e.boletinTexto}${e.boletin !== null && !e.completa && !e.perdidaEC ? '<small>*</small>' : ''}</td>
+        <td>${fmt(b.ap.real)}${b.ap.real !== null && !b.ap.completa ? '<small>*</small>' : ''}</td>
+        <td class="${b.perdidaEC || (b.boletin !== null && b.boletin < 5) ? 'bajo' : ''}">${b.boletinTexto}${b.boletin !== null && !b.completa && !b.perdidaEC ? '<small>*</small>' : ''}</td>
         ${e.ras.map((r) => `<td class="${r.valor !== null && r.valor < 5 ? 'bajo' : ''}">${fmt(r.valor, 1)}</td>`).join('')}
         <td>${e.ajuste ? (e.ajuste > 0 ? '+' : '') + fmt(e.ajuste, 1) : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    <p class="ayuda">* Provisional: faltan CE por calificar. NE: ha superado el límite de faltas (${num(N.limiteFaltas(m))} h) o no ha entregado la libreta. Toca un alumno para ver el detalle y poner el ajuste de actitud.</p>
+    <p class="ayuda">Al boletín de esta evaluación va el ${modelo === 'apartados' ? 'cálculo por apartados' : 'cálculo por CE y RA'}; se cambia en «Notas por apartados». * Provisional: faltan CE por calificar (o algún apartado). NE: ha superado el límite de faltas (${num(N.limiteFaltas(m))} h) o no ha entregado la libreta. Toca un alumno para ver el detalle y poner el ajuste de actitud.</p>
     <h2>Calificaciones de esta evaluación</h2>
     <div class="tarjeta">${evaluables.length ? `<ul class="lista">${evaluables.map((x) => `<li><a href="${esc(x.href)}"><span class="crece">${esc(fechaCorta(x.fecha))} · ${esc(x.titulo)}<span class="sub">${esc(x.sub)}</span></span></a></li>`).join('')}</ul>` : '<p class="vacio">Todavía ninguna. Las prácticas se califican desde cada sesión.</p>'}</div>
   `, { pestana: 'notas' });
@@ -669,7 +687,7 @@ export function vistaNotas() {
 
 function cabeceraNotas(e) {
   return `<div><span class="sub">Nota real</span><strong class="grande">${fmt(e.real)}</strong></div>
-      <div><span class="sub">Boletín</span><strong class="grande ${e.perdidaEC || (e.boletin !== null && e.boletin < 5) ? 'bajo' : ''}">${e.boletinTexto}</strong></div>
+      <div><span class="sub">Boletín por CE/RA</span><strong class="grande ${e.perdidaEC || (e.boletin !== null && e.boletin < 5) ? 'bajo' : ''}">${e.boletinTexto}</strong></div>
       <div><span class="sub">Estado</span><strong>${e.completa ? (e.faltanCE ? `Faltan ${e.faltanCE} CE` : 'Completa') : 'Provisional'}</strong></div>`;
 }
 
@@ -685,6 +703,7 @@ export function vistaNotaAlumno(codigoModulo, clave, q) {
   marco(`${nombre(clave)} · ${etiqueta(m.codigo)}`, `
     <div class="segmento">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<a class="${n === ev ? 'activo' : ''}" href="#/nota-alumno/${esc(m.codigo)}/${esc(clave)}?ev=${n}">${evTexto(n)}</a>`).join('')}</div>
     <div class="tarjeta notas-cabecera" id="cabecera-notas">${cabeceraNotas(e)}</div>
+    ${(() => { const b = N.notaBoletin(m, ev, clave, ctx()); return `<a class="tarjeta enlace-fila" href="#/apartados-alumno/${esc(m.codigo)}/${esc(clave)}?ev=${ev}"><span class="crece">Nota por apartados: <strong>${fmt(b.ap.real)}</strong> (boletín ${b.ap.boletinTexto})<span class="sub">Al boletín va: ${esc(N.MODELOS[b.modelo])}. Toca para ver examen, prácticas, libreta y actitud.</span></span><span aria-hidden="true">›</span></a>`; })()}
     ${e.perdidaEC ? `<p class="mensaje aviso">Ha superado el límite de faltas (${num(e.faltas.total)} h de ${num(e.faltas.limite)} h): pierde la evaluación continua y el boletín es NE.</p>` : ''}
     ${e.sinLibreta ? '<p class="mensaje aviso">No ha entregado la libreta de prácticas: las prácticas de esta evaluación quedan sin evaluar y el boletín es NE hasta que la entregue.</p>' : ''}
     ${e.raBajo ? '<p class="mensaje aviso">Tiene algún RA por debajo de 5: el boletín no puede pasar de 4.</p>' : ''}
@@ -735,8 +754,8 @@ export function resumenAlumno(clave) {
     <div class="tarjeta">
       <div class="titulo">${esc(etiqueta(m.codigo))} · ${esc(m.nombre)}</div>
       <div class="evaluaciones">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((ev) => {
-        const e = N.notaEvaluacion(m, ev, clave, c);
-        return `<a href="#/nota-alumno/${esc(m.codigo)}/${esc(clave)}?ev=${ev}"><span class="sub">${evTexto(ev)}</span><strong>${fmt(e.real)}</strong><span class="sub">Boletín ${e.boletinTexto}${e.boletin !== null && !e.completa && !e.perdidaEC ? '*' : ''}</span></a>`;
+        const e = N.notaBoletin(m, ev, clave, c);
+        return `<a href="#/nota-alumno/${esc(m.codigo)}/${esc(clave)}?ev=${ev}"><span class="sub">${evTexto(ev)}</span><strong>${fmt(e.real)}</strong><span class="sub">Boletín ${e.boletinTexto}${e.boletin !== null && !e.completa && !e.perdidaEC ? '*' : ''}${e.modelo === 'apartados' ? ' · apartados' : ''}</span></a>`;
       }).join('')}</div>
     </div>`).join('');
 }
