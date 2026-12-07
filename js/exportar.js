@@ -161,6 +161,12 @@ export function construirHojas(opciones = {}) {
         'Candidato MH': f.candidatoMH ? 'Sí' : '', 'Media RA sin redondear': r2(f.mediaRA),
         Observaciones: N.finalDe(m, ctx)?.filas?.[a.clave]?.observaciones || '',
       });
+      const fa = N.notaFinalApartados(m, a.clave, ctx);
+      fa.evs.forEach((e) => { fila[`Apartados ${e.ev}.ª ev.`] = e.sinLibreta ? 'Sin libreta' : r2(e.real); });
+      Object.assign(fila, {
+        'Recuperaciones (apartados)': fa.evs.flatMap((e) => e.partes.filter((p) => p.rec).map((p) => `${e.ev}.ª ${p.nombre}: ${r2(p.original)} → ${r2(p.valor)}`)).join(', '),
+        'Final por apartados': r2(fa.real), 'Final por apartados (boletín)': fa.boletinTexto === '—' ? '' : fa.boletinTexto,
+      });
       finales.push(fila);
     }
   }

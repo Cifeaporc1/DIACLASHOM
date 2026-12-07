@@ -85,7 +85,7 @@ export function vistaFinal(codigoModulo) {
   const m = modulo(codigoModulo);
   if (!m) return marco('Nota final', '<p class="vacio">No encontrado.</p>', { volver: '#/notas', pestana: 'notas' });
   const c = ctx();
-  const filas = alumnosDe(m.grupo).map((a) => ({ a, f: N.notaFinal(m, a.clave, c), evs: Array.from({ length: m.evaluaciones }, (_, i) => N.notaBoletin(m, i + 1, a.clave, c)) }));
+  const filas = alumnosDe(m.grupo).map((a) => ({ a, f: N.notaFinal(m, a.clave, c), fa: N.notaFinalApartados(m, a.clave, c), evs: Array.from({ length: m.evaluaciones }, (_, i) => N.notaBoletin(m, i + 1, a.clave, c)) }));
   const evsN = Array.from({ length: m.evaluaciones }, (_, i) => i + 1);
   const candidatos = filas.filter((x) => x.f.candidatoMH).sort((x, y) => (y.f.mediaRA ?? 0) - (x.f.mediaRA ?? 0));
   const maxMH = Math.max(1, Math.floor(filas.length * 0.1));
@@ -96,12 +96,13 @@ export function vistaFinal(codigoModulo) {
       ${m.grupo === 'G1' ? ' En 1.º la FC de junio es informativa (NE + nota): la nota final se pone al terminar la empresa en 2.º.' : ''}</p>
     </div>
     <div class="tabla-notas resumen"><table>
-      <thead><tr><th>Alumno</th>${evsN.map((n) => `<th>${n}.ª ev.<br><small>${N.modeloBoletin(m, n, c) === 'apartados' ? 'apartados' : 'CE/RA'}</small></th>`).join('')}<th>Final</th><th>FC real</th><th>FC</th><th>Empresa</th><th>Caso</th><th>Propuesta</th><th>MH</th></tr></thead>
-      <tbody>${filas.map(({ a, f, evs }) => `<tr data-ir="#/final-alumno/${esc(m.codigo)}/${esc(a.clave)}">
+      <thead><tr><th>Alumno</th>${evsN.map((n) => `<th>${n}.ª ev.<br><small>${N.modeloBoletin(m, n, c) === 'apartados' ? 'apartados' : 'CE/RA'}</small></th>`).join('')}<th>Final</th><th>FC real</th><th>Por apartados</th><th>FC</th><th>Empresa</th><th>Caso</th><th>Propuesta</th><th>MH</th></tr></thead>
+      <tbody>${filas.map(({ a, f, fa, evs }) => `<tr data-ir="#/final-alumno/${esc(m.codigo)}/${esc(a.clave)}">
         <th scope="row"><a href="#/final-alumno/${esc(m.codigo)}/${esc(a.clave)}">${nombreHTML(a.clave)}</a></th>
         ${evs.map((b) => `<td class="${b.perdidaEC || (b.boletin !== null && b.boletin < 5) ? 'bajo' : ''}">${b.boletinTexto}${b.boletin !== null && !b.completa && !b.perdidaEC ? '<small>*</small>' : ''}</td>`).join('')}
         <td><strong>${f.consignada ?? (f.propuesta !== null ? `<span class="sub" style="display:inline">${f.propuesta}?</span>` : '')}</strong></td>
         <td>${fmt(f.fcReal)}</td>
+        <td class="${fa.boletin !== null && fa.boletin < 5 ? 'bajo' : ''}">${fa.boletinTexto === 'Sin libreta' ? '<small>sin libreta</small>' : fa.boletinTexto}${fa.real !== null ? ` <small>${fmt(fa.real)}</small>` : ''}</td>
         <td class="${f.fcBoletin !== null && f.fcBoletin < 5 ? 'bajo' : ''}">${f.fcBoletin ?? (f.completa ? '—' : '<small>faltan RA</small>')}</td>
         <td>${f.fe === 'exento' ? 'Exento' : f.fe === 'nocursa' ? 'No cursa' : fmt(f.fe, 1)}</td>
         <td><small>${esc(f.caso && f.caso !== 'faltaFE' ? f.caso.replace('general', 'Gral.').replace('revisar', 'Revisar') : '')}</small></td>
@@ -109,7 +110,7 @@ export function vistaFinal(codigoModulo) {
         <td>${f.candidatoMH ? '★' : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    <p class="ayuda">Evaluaciones: el boletín de cada una, con el cálculo que hayas elegido para ella (* provisional). Final: la nota que has consignado; con «?», la propuesta aún sin consignar. Toca un alumno para poner recuperaciones, empresa y nota.</p>
+    <p class="ayuda">Por apartados: media de las evaluaciones por apartados, con las recuperaciones (para comparar con la FC por RA). Evaluaciones: el boletín de cada una, con el cálculo que hayas elegido para ella (* provisional). Final: la nota que has consignado; con «?», la propuesta aún sin consignar. Toca un alumno para poner recuperaciones, empresa y nota.</p>
     ${candidatos.length ? `<div class="mensaje info">Candidatos a mención honorífica (nota 10 sin RA recuperados), ordenados por la media de RA sin redondear: ${candidatos.map((x) => `${esc(nombre(x.a.clave))} (${fmt(x.f.mediaRA, 3)})`).join(', ')}. Máximo ${maxMH} en este grupo (10 %).</div>` : ''}
   `, { volver: '#/notas', pestana: 'notas' });
   $$('tr[data-ir]').forEach((tr) => tr.addEventListener('click', (ev) => { if (ev.target.tagName !== 'A') ir(tr.dataset.ir); }));
@@ -133,15 +134,19 @@ export function vistaFinalAlumno(codigoModulo, clave) {
   marco(`Final · ${nombre(clave)} · ${etiqueta(m.codigo)}`, `
     <div class="tarjeta notas-cabecera" id="cab-final"></div>
     <div id="avisos-final"></div>
-    <h2>Evaluaciones</h2>
-    ${(() => { const c = ctx(); return `<div class="tabla-notas"><table>
-      <thead><tr><th>Evaluación</th><th>Por CE/RA</th><th>Por apartados</th>${N.PARTES.map((p) => `<th>${esc(p.nombre)}<br><small>${Math.round(p.peso * 100)} %</small></th>`).join('')}<th>Boletín</th></tr></thead>
-      <tbody>${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => { const b = N.notaBoletin(m, n, clave, c); return `<tr>
+    <h2>Evaluaciones y nota final por apartados</h2>
+    <div class="tabla-notas"><table>
+      <thead><tr><th>Evaluación</th><th>Por CE/RA</th>${N.PARTES.map((p) => `<th>${esc(p.nombre)}<br><small>${Math.round(p.peso * 100)} %</small></th>`).join('')}<th>Apartados</th><th>Boletín ev.</th></tr></thead>
+      <tbody id="evs-ap">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<tr>
         <th scope="row"><a href="#/apartados-alumno/${esc(m.codigo)}/${esc(clave)}?ev=${n}">${evTexto(n)}</a></th>
-        <td>${fmt(b.ce.real)} <small>(${b.ce.boletinTexto})</small></td><td>${fmt(b.ap.real)} <small>(${b.ap.boletinTexto})</small></td>
-        ${b.ap.partes.map((p) => `<td class="${p.valor !== null && p.valor < 5 ? 'bajo' : ''}">${fmt(p.valor)}${p.manual !== null ? '<small>✎</small>' : ''}</td>`).join('')}
-        <td><strong>${b.boletinTexto}</strong> <small>${b.modelo === 'apartados' ? 'apartados' : 'CE/RA'}</small></td></tr>`; }).join('')}</tbody>
-    </table></div>`; })()}
+        <td data-ev-ce="${n}"></td>
+        ${N.PARTES.map((p) => `<td data-ev-parte="${n}-${p.id}"></td>`).join('')}
+        <td data-ev-ap="${n}"></td><td data-ev-bol="${n}"></td></tr>
+        <tr class="fila-rec"><td><small>Recuperación</small></td><td></td>
+        ${N.PARTES.map((p) => `<td>${p.id === 'examen' || p.id === 'practicas' ? `<input type="text" inputmode="decimal" class="nota" data-recap="${n}-${p.id}" value="${esc(actual.recAp?.[n]?.[p.id] ?? '')}" aria-label="Recuperación de ${esc(p.nombre)} de la ${evTexto(n)}">` : ''}</td>`).join('')}
+        <td></td><td></td></tr>`).join('')}</tbody>
+    </table></div>
+    <p class="ayuda" id="ayuda-ap">La recuperación del examen y el examen práctico final se ponen solos si están en la app (solo en la parte suspensa); lo que escribas aquí manda. La nota de cada evaluación no cambia: la recuperación solo cuenta en la final. Final por apartados = media de las evaluaciones.</p>
     <h2>Resultados de aprendizaje</h2>
     <div class="tabla-notas"><table>
       <thead><tr><th>RA</th><th>Peso</th><th>Nota</th><th>Recuperación</th><th>Definitiva</th></tr></thead>
@@ -189,11 +194,25 @@ export function vistaFinalAlumno(codigoModulo, clave) {
     const c = ctx();
     if (reg) c.finales = c.finales.filter((x) => x.id !== reg.id).concat([reg]);
     const f = N.notaFinal(m, clave, c);
+    const fa = N.notaFinalApartados(m, clave, c);
+    for (const e of fa.evs) {
+      const b = N.notaBoletin(m, e.ev, clave, c);
+      $(`[data-ev-ce="${e.ev}"]`).innerHTML = `${fmt(b.ce.real)} <small>(${b.ce.boletinTexto})</small>`;
+      for (const p of e.partes) {
+        const td = $(`[data-ev-parte="${e.ev}-${p.id}"]`);
+        td.innerHTML = p.rec ? `<s>${fmt(p.original)}</s> ${fmt(p.valor)}<small title="${esc(p.rec.origen)}">↺</small>` : fmt(p.valor);
+        td.className = p.valor !== null && p.valor < 5 ? 'bajo' : '';
+      }
+      $(`[data-ev-ap="${e.ev}"]`).innerHTML = e.sinLibreta ? '<small>sin libreta</small>' : `${e.recuperada ? `<s>${fmt(e.original)}</s> ` : ''}<strong>${fmt(e.real)}</strong>`;
+      $(`[data-ev-bol="${e.ev}"]`).innerHTML = `${b.boletinTexto} <small>${b.modelo === 'apartados' ? 'apart.' : 'CE/RA'}</small>`;
+    }
     $('#cab-final').innerHTML = `
       <div><span class="sub">FC real</span><strong class="grande">${fmt(f.fcReal)}</strong></div>
       <div><span class="sub">FC boletín</span><strong class="grande ${f.fcBoletin !== null && f.fcBoletin < 5 ? 'bajo' : ''}">${f.fcBoletin ?? '—'}</strong></div>
+      <div><span class="sub">Final por apartados</span><strong class="grande ${fa.boletin !== null && fa.boletin < 5 ? 'bajo' : ''}">${fa.boletinTexto}</strong><span class="sub">${fa.real !== null ? fmt(fa.real) : ''}</span></div>
       <div><span class="sub">Final</span><strong class="grande">${f.consignada ?? f.propuesta ?? '—'}</strong></div>`;
     const avisos = [];
+    if (fa.sinLibreta.length) avisos.push(`<p class="mensaje aviso">Sin libreta en la ${fa.sinLibreta.map(evTexto).join(' y la ')}: esa evaluación está suspensa y no hay nota final por apartados hasta que la presente.</p>`);
     if (!f.completa) avisos.push('<p class="mensaje aviso">Faltan RA sin nota: la fase de centro todavía no se puede calcular.</p>');
     if (f.raBajo) avisos.push('<p class="mensaje aviso">Hay algún RA definitivo por debajo de 5: la FC no puede pasar de 4.</p>');
     if (f.candidatoMH) avisos.push('<p class="mensaje info">Candidato a mención honorífica.</p>');
@@ -204,8 +223,8 @@ export function vistaFinalAlumno(codigoModulo, clave) {
       def.textContent = fmt(r.def);
       def.classList.toggle('bajo', r.def !== null && r.def < 5);
     }
-    const fa = N.faltasHasta(m, m.evaluaciones, clave, c);
-    $('#ajustes-ev').innerHTML = `Ajustes que pusiste en las evaluaciones: ${f.ajusteEv.map((v, i) => `${evTexto(i + 1)} ${v > 0 ? '+' : ''}${fmt(v, 1)}`).join(' · ')}. Faltas sin justificar en el curso: ${fmt(fa.injustificadas)} h.`;
+    const fal = N.faltasHasta(m, m.evaluaciones, clave, c);
+    $('#ajustes-ev').innerHTML = `Ajustes que pusiste en las evaluaciones: ${f.ajusteEv.map((v, i) => `${evTexto(i + 1)} ${v > 0 ? '+' : ''}${fmt(v, 1)}`).join(' · ')}. Faltas sin justificar en el curso: ${fmt(fal.injustificadas)} h.`;
     $('#propuesta').innerHTML = f.caso
       ? `<p class="mensaje ${['B', 'D', 'revisar'].includes(f.caso) ? 'aviso' : 'info'}"><strong>${esc(f.casoTexto)}.</strong> Propuesta: <strong>${f.propuesta ?? '—'}</strong>${['B', 'D'].includes(f.caso) ? '. Este caso pide tu decisión.' : ''}</p>`
       : '';
@@ -213,6 +232,20 @@ export function vistaFinalAlumno(codigoModulo, clave) {
     $('#b-usar').dataset.propuesta = f.propuesta ?? '';
   }
 
+  $$('[data-recap]').forEach((inp) => inp.addEventListener('input', async () => {
+    const v = N.aNumero(inp.value);
+    const valido = inp.value === '' || (v !== null && v >= 0 && v <= 10);
+    inp.classList.toggle('invalido', !valido);
+    if (!valido) return;
+    await asegurar();
+    const [n, parte] = inp.dataset.recap.split('-');
+    const fl = fila();
+    fl.recAp = fl.recAp || {};
+    fl.recAp[n] = { ...(fl.recAp[n] || {}) };
+    if (inp.value === '') delete fl.recAp[n][parte]; else fl.recAp[n][parte] = v;
+    repintar();
+    guardar();
+  }));
   $$('[data-rec]').forEach((inp) => inp.addEventListener('input', async () => {
     const v = N.aNumero(inp.value);
     const valido = inp.value === '' || (v !== null && v >= 1 && v <= 10);

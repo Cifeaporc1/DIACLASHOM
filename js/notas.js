@@ -16,7 +16,7 @@
 //    con dos decimales. Boletín = real redondeada (x,5 sube), mínimo 1, máximo 4 si algún RA < 5.
 //  - Práctica de un día con nota del profesor y nota del encargado: cuenta la media de las dos (07-12-2026).
 //
-// Nota por apartados (pedida por Luis el 07-12-2026, en los tres módulos, junto al cálculo por CE/RA):
+// Nota por apartados (pedida por Luis el 07-12-2026, en los tres módulos, junto al cálculo por CE/RA; sin nota mínima):
 //    Examen 45 % · Prácticas 20 % · Libreta 20 % · Faltas y actitud 15 %. Luis elige cuál de los dos cálculos va al boletín.
 //  - Examen: media de las pruebas escritas (PE) de la evaluación. Las recuperaciones y finales no entran aquí.
 //  - Prácticas: media ponderada de las prácticas de la evaluación con las mismas reglas que el CE PP
@@ -327,6 +327,20 @@ function parteActitud(mod, ev, clave, ctx) {
   return { items: [], faltasEv: faltasDe(mod, ev, clave, ctx), faltas: faltasHasta(mod, ev, clave, ctx), calculada: null };
 }
 
+// Total de los apartados: media ponderada de los que tienen nota (si falta alguno, es provisional).
+function totalPartes(partes) {
+  const con = partes.filter((p) => p.valor !== null);
+  const completa = con.length === partes.length;
+  let real = null;
+  let boletin = null;
+  if (con.length) {
+    const w = con.reduce((s, p) => s + p.peso, 0);
+    real = dosDecimales(Math.max(0, Math.min(10, con.reduce((s, p) => s + p.valor * p.peso, 0) / w)));
+    boletin = Math.max(1, redondear(real));
+  }
+  return { real, boletin, completa };
+}
+
 export function notaApartados(mod, ev, clave, ctx) {
   const reg = registroApartados(mod, ev, ctx);
   const fila = reg?.filas?.[clave] || {};
@@ -342,24 +356,80 @@ export function notaApartados(mod, ev, clave, ctx) {
     const manual = m === null ? null : Math.max(0, Math.min(10, m));
     return { ...p, ...c, manual, valor: manual !== null ? manual : c.calculada, aclaracion: fila[p.id]?.aclaracion || '' };
   });
-  const con = partes.filter((p) => p.valor !== null);
-  const completa = con.length === partes.length;
-  let real = null;
-  let boletin = null;
-  if (con.length) {
-    const w = con.reduce((s, p) => s + p.peso, 0);
-    real = dosDecimales(Math.max(0, Math.min(10, con.reduce((s, p) => s + p.valor * p.peso, 0) / w)));
-    boletin = Math.max(1, redondear(real));
-  }
+  let { real, boletin, completa } = totalPartes(partes);
   const faltas = faltasHasta(mod, ev, clave, ctx);
   const perdidaEC = faltas.supera;
   const lib = partes.find((p) => p.id === 'libreta');
-  // Libreta imprescindible: sin entregarla, NE (salvo que hayas puesto a mano la nota de la libreta).
-  const sinLibreta = !!mod.libretaImprescindible && lib.noEntregada && lib.manual === null;
+  // Libreta imprescindible: sin entregarla, esa evaluación no tiene nota (NE, suspensa) hasta que la presente.
+  const sinLibreta = !!mod.libretaImprescindible && lib.noEntregada;
   if (sinLibreta) { real = null; boletin = null; }
   return {
     ev: Number(ev), partes, real, boletin, completa, faltas, perdidaEC, sinLibreta,
     boletinTexto: perdidaEC || sinLibreta ? 'NE' : (boletin === null ? '—' : String(boletin)),
+  };
+}
+
+// ---------- Nota final por apartados (para comparar con la de RA) ----------
+// Cada evaluación con sus apartados; la final es la media de las evaluaciones, redondeada, mínimo 1.
+// Recuperación: el examen de recuperación de una evaluación (o la final) sustituye al examen de esa evaluación
+// si lo tenía suspenso; el examen práctico final sustituye a las prácticas de las evaluaciones que tenía suspensas.
+// Se puede poner a mano en la ficha de nota final (sustituye siempre). Sin libreta en una evaluación: sin nota final.
+const suspensa = (v) => v === null || v < 5;
+function recuperacionesAuto(mod, clave, ctx) {
+  const examen = {};
+  let practico = null;
+  const pe = [];
+  for (const c of ctx.calificaciones || []) {
+    if (c.modulo !== mod.codigo) continue;
+    if (c.instrumento === 'EXP') { const v = notaDeCalificacion(c, clave); if (v !== null) practico = { valor: v, fecha: c.fecha, titulo: c.titulo || INSTRUMENTOS.EXP }; continue; }
+    if (c.instrumento !== 'PE' || !c.examen) continue;
+    const ex = (ctx.examenes || []).find((x) => x.id === c.examen);
+    if (!ex || !ex.clase || ex.clase === 'parcial') continue;
+    const v = notaDeCalificacion(c, clave);
+    if (v !== null) pe.push({ ex, v, fecha: c.fecha || '', titulo: c.titulo || TIPOS_REC[ex.clase] });
+  }
+  pe.sort((a, b) => a.fecha.localeCompare(b.fecha)); // la más reciente manda
+  for (const { ex, v, fecha, titulo } of pe) {
+    const evs = ex.clase === 'recuperacion' ? [Number(ex.ev)] : Array.from({ length: mod.evaluaciones }, (_, i) => i + 1);
+    for (const e of evs) examen[e] = { valor: v, fecha, titulo, todas: ex.clase !== 'recuperacion' };
+  }
+  return { examen, practico };
+}
+const TIPOS_REC = { recuperacion: 'Recuperación', final: 'Final ordinaria', extraordinaria: '2.ª final ordinaria' };
+
+export function notaFinalApartados(mod, clave, ctx) {
+  const fila = finalDe(mod, ctx)?.filas?.[clave] || {};
+  const auto = recuperacionesAuto(mod, clave, ctx);
+  const evs = Array.from({ length: mod.evaluaciones }, (_, i) => {
+    const ev = i + 1;
+    const ap = notaApartados(mod, ev, clave, ctx);
+    const mano = fila.recAp?.[ev] || {};
+    const partes = ap.partes.map((p) => {
+      let rec = null;
+      if (p.id === 'examen' || p.id === 'practicas') {
+        const m = aNumero(mano[p.id]);
+        if (m !== null) rec = { valor: Math.max(0, Math.min(10, m)), origen: 'Puesta a mano' };
+        else if (p.id === 'examen' && auto.examen[ev] && suspensa(p.valor)) rec = { valor: auto.examen[ev].valor, origen: `${auto.examen[ev].titulo} (${auto.examen[ev].fecha})` };
+        else if (p.id === 'practicas' && auto.practico && suspensa(p.valor)) rec = { valor: auto.practico.valor, origen: `${auto.practico.titulo} (${auto.practico.fecha})` };
+      }
+      return { id: p.id, nombre: p.nombre, peso: p.peso, original: p.valor, rec, valor: rec ? rec.valor : p.valor };
+    });
+    const t = totalPartes(partes);
+    const recuperada = partes.some((p) => p.rec);
+    return { ev, partes, real: ap.sinLibreta ? null : t.real, completa: t.completa, sinLibreta: ap.sinLibreta, recuperada, original: ap.real };
+  });
+  const faltas = faltasHasta(mod, mod.evaluaciones, clave, ctx);
+  const sinLibreta = evs.filter((e) => e.sinLibreta).map((e) => e.ev);
+  const completa = evs.every((e) => e.real !== null && e.completa);
+  let real = null;
+  let boletin = null;
+  if (!sinLibreta.length && evs.every((e) => e.real !== null)) {
+    real = dosDecimales(evs.reduce((s, e) => s + e.real, 0) / evs.length);
+    boletin = Math.max(1, redondear(real));
+  }
+  return {
+    evs, real, boletin, completa, sinLibreta, perdidaEC: faltas.supera,
+    boletinTexto: faltas.supera ? 'NE' : sinLibreta.length ? 'Sin libreta' : (boletin === null ? '—' : String(boletin)),
   };
 }
 

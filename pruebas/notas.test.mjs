@@ -191,7 +191,7 @@ ap=N.notaApartados(m79,1,A,ctx);
 ok('libreta no entregada: NE', ap.boletinTexto, 'NE');
 ctx.apartados[0].filas[A].libreta={nota:3,aclaracion:'Entregada tarde'};
 ap=N.notaApartados(m79,1,A,ctx);
-ok('libreta no entregada pero con nota a mano: cuenta esa', ap.boletinTexto, String(N.redondear(ap.real)));
+ok('libreta no entregada aunque tenga nota a mano: sigue sin nota', ap.boletinTexto, 'NE');
 // faltas
 ctx.faltas=[{modulo:'1279',ev:1,filas:{[A]:{injustificadas:50}}}];
 ok('más del 30 % de faltas: NE', N.notaApartados(m79,1,A,ctx).boletinTexto, 'NE');
@@ -213,6 +213,46 @@ if (pp76) {
   ok('práctica común: en 1274 cuenta en la 1.ª', N.notaApartados(m74,1,B,ctx).partes[1].valor, 6);
   ok('práctica común: en 1276 no cuenta en la 1.ª', N.notaApartados(m76,1,B,ctx).partes[1].valor, null);
   ok('práctica común: en 1276 cuenta en la 2.ª', N.notaApartados(m76,2,B,ctx).partes[1].valor, 6);
+}
+
+// ---------- Nota final por apartados (07-12-2026) ----------
+{
+  const pe1b=m79.ce.find(c=>c.ev===1&&c.instrumento==='PE').codigo, pe2b=m79.ce.find(c=>c.ev===2&&c.instrumento==='PE').codigo;
+  const pp1b=m79.ce.find(c=>c.ev===1&&c.instrumento==='PP').codigo, pp2b=m79.ce.find(c=>c.ev===2&&c.instrumento==='PP').codigo;
+  const mk=()=>({apartadosLibreta,
+    examenes:[{id:'e1',ev:1,clase:'parcial',preguntas:[]},{id:'e2',ev:2,clase:'parcial',preguntas:[]},{id:'r1',ev:1,clase:'recuperacion',preguntas:[]}],
+    calificaciones:[
+      {id:'a',instrumento:'PE',modulo:'1279',ces:[pe1b],examen:'e1',notaUnica:true,fecha:'2026-12-01',filas:{[A]:{examen:3}}},
+      {id:'b',instrumento:'PE',modulo:'1279',ces:[pe2b],examen:'e2',notaUnica:true,fecha:'2027-03-01',filas:{[A]:{examen:8}}},
+    ],
+    practicas:[prac('x',[{modulo:'1279',codigo:pp1b}],{valor:7}),prac('y',[{modulo:'1279',codigo:pp2b}],{valor:4})],
+    libretas:[{grupo:'G2',ev:1,filas:{[A]:{entregada:true,apartados:[6,6,6,6,6]}}},{grupo:'G2',ev:2,filas:{[A]:{entregada:true,apartados:[8,8,8,8,8]}}}],
+    apartados:[{modulo:'1279',ev:1,filas:{[A]:{actitud:{nota:5}}}},{modulo:'1279',ev:2,filas:{[A]:{actitud:{nota:7}}}}],
+  });
+  let c=mk(), fa=N.notaFinalApartados(m79,A,c);
+  // ev1: 3×.45+7×.2+6×.2+5×.15=4,7 · ev2: 8×.45+4×.2+8×.2+7×.15=7,05 · media 5,875 → 5,88
+  ok('final apartados: ev1 4,7', fa.evs[0].real, 4.7);
+  ok('final apartados: ev2 7,05', fa.evs[1].real, 7.05);
+  ok('final apartados: media de las evaluaciones 5,88', fa.real, 5.88);
+  ok('final apartados: boletín 6', fa.boletinTexto, '6');
+  ok('sin nota mínima de examen: con un 3 en el examen la ev1 da 4,7 sin tope', fa.evs[0].real, 4.7);
+  c.calificaciones.push({id:'c',instrumento:'PE',modulo:'1279',ces:[pe1b],examen:'r1',notaUnica:true,fecha:'2027-06-01',filas:{[A]:{examen:6}}});
+  fa=N.notaFinalApartados(m79,A,c);
+  ok('recuperación del examen de la 1.ª sustituye al 3', fa.evs[0].partes[0].valor, 6);
+  ok('…y no toca el examen aprobado de la 2.ª', fa.evs[1].partes[0].valor, 8);
+  ok('la recuperación no cambia la nota de la evaluación', N.notaApartados(m79,1,A,c).real, 4.7);
+  c.calificaciones.push({id:'d',instrumento:'EXP',modulo:'1279',ces:[pp2b],fecha:'2027-06-02',filas:{[A]:{notas:{[pp2b]:6}}}});
+  fa=N.notaFinalApartados(m79,A,c);
+  ok('examen práctico sustituye a las prácticas suspensas (4 → 6)', fa.evs[1].partes[1].valor, 6);
+  ok('…y no a las aprobadas (7)', fa.evs[0].partes[1].valor, 7);
+  c.finales=[{modulo:'1279',filas:{[A]:{recAp:{1:{examen:9}}}}}];
+  ok('recuperación a mano manda', N.notaFinalApartados(m79,A,c).evs[0].partes[0].valor, 9);
+  c=mk(); c.libretas[1].filas[A]={entregada:false};
+  fa=N.notaFinalApartados(m79,A,c);
+  ok('sin libreta en la 2.ª: sin nota final', fa.real, null);
+  ok('…dice qué falta', fa.boletinTexto, 'Sin libreta');
+  c.apartados[1].filas[A].libreta={nota:5};
+  ok('sin libreta: la nota a mano de la libreta ya no la salva', N.notaApartados(m79,2,A,c).boletinTexto, 'NE');
 }
 
 console.log(fallos? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');
