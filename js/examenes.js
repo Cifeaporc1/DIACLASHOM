@@ -332,7 +332,7 @@ export function vistaExamen(id, q = {}) {
     <h2>2 · Pegar lo que te dé Claude</h2>
     <div class="tarjeta formulario">
       <textarea id="t-importar" rows="4" placeholder="Pega aquí el bloque entero que te he dado"></textarea>
-      <label class="boton secundario archivo">O cargar el archivo (.json)<input type="file" id="i-importar" accept=".json,.txt,application/json,text/plain" hidden></label>
+      <label class="boton secundario archivo">O cargar el archivo (.json)<input type="file" id="i-importar" hidden></label>
       <div class="botones dos">
         <button class="boton" type="button" data-importar="${ex.preguntas.length ? 'añadir' : 'todo'}">${ex.preguntas.length ? 'Añadir o cambiar' : 'Importar'}</button>
         ${ex.preguntas.length ? '<button class="boton secundario" type="button" data-importar="todo">Sustituir todas</button>' : ''}
@@ -474,10 +474,18 @@ export function vistaExamen(id, q = {}) {
 
   // Importar
   $('#i-importar').addEventListener('change', async (e) => {
+    // Sin filtro de tipo: en muchos Android los .json descargados salen en gris en el selector. El contenido se comprueba al importar.
     const f = e.target.files[0];
+    e.target.value = '';
     if (!f) return;
-    $('#t-importar').value = await f.text();
-    $('#a-importar').textContent = `Cargado «${f.name}». Pulsa ${ex.preguntas.length ? '«Añadir o cambiar» o «Sustituir todas»' : '«Importar»'}.`;
+    try {
+      const texto = await f.text();
+      if (!texto.includes('diaclashom')) throw new Error(`«${f.name}» no parece un archivo de preguntas de DIACLASHOM.`);
+      $('#t-importar').value = texto;
+      $('#a-importar').textContent = `Cargado «${f.name}». Pulsa ${ex.preguntas.length ? '«Añadir o cambiar» o «Sustituir todas»' : '«Importar»'}.`;
+    } catch (err) {
+      $('#a-importar').innerHTML = `<span class="vencido">${esc(err.message)}</span>`;
+    }
   });
   $$('[data-importar]').forEach((b) => b.addEventListener('click', () => {
     const av = $('#a-importar');

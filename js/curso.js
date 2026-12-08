@@ -244,7 +244,7 @@ export function vistaHorarios(q, mensaje) {
         <p class="ayuda" style="margin:0">${propios
           ? 'Estás usando un archivo importado por ti. Si importas otro, sustituye a este.'
           : 'Ahora ves los que vienen con la app. Si cambian los horarios o el calendario, pásame los nuevos y te preparo un archivo para cargarlo aquí.'}</p>
-        <label class="campo"><span>Archivo .json</span><input type="file" name="archivo" accept=".json,application/json" required></label>
+        <label class="campo"><span>Archivo .json</span><input type="file" name="archivo" required></label>
         <div class="botones"><button class="boton secundario" type="submit">Importar</button></div>
       </form>
     </details>
