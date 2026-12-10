@@ -255,4 +255,17 @@ if (pp76) {
   ok('sin libreta: la nota a mano de la libreta ya no la salva', N.notaApartados(m79,2,A,c).boletinTexto, 'NE');
 }
 
+// Examen teórico: calificación de un examen sin notaUnica ni CE (versiones antiguas) y examen sin evaluación guardada
+{
+  const c = base();
+  c.calificaciones = [{id:'v1',instrumento:'PE',modulo:'1279',ces:[],examen:'ex1',filas:{[A]:{examen:7.81,notas:{}}}}];
+  ok('examen teórico: cuenta la nota del examen aunque la calificación no tenga notaUnica ni CE', N.notaApartados(m79,1,A,c).partes.find(p=>p.id==='examen').valor, 7.81);
+  c.calificaciones = [{id:'v2',instrumento:'PE',modulo:'1279',ces:[pe1],notaUnica:true,examen:'exS',filas:{[A]:{examen:5.19}}}];
+  c.examenes = [...c.examenes, {id:'exS',tipo:'examen',modulo:'1279',clase:'parcial',preguntas:[]}];
+  ok('examen teórico: si el examen no tiene evaluación, se toma la de sus CE', N.notaApartados(m79,1,A,c).partes.find(p=>p.id==='examen').valor, 5.19);
+  c.correcciones = [];
+  c.calificaciones = [];
+  ok('diagnóstico: examen sin tablillas', N.diagnosticoExamenes(m79,1,c).some(d=>d.motivo.includes('tablillas')), true);
+}
+
 console.log(fallos? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

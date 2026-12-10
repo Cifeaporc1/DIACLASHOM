@@ -263,14 +263,14 @@ function notaDeCalificacion(c, clave) {
   const fl = c.filas?.[clave];
   if (!fl) return null;
   const unica = aNumero(fl.examen);
-  if (c.notaUnica && unica !== null) return unica;
+  if ((c.notaUnica || c.examen) && unica !== null) return unica;
   return media((c.ces || []).map((x) => aNumero(fl.notas?.[x])).filter((x) => x !== null));
 }
 
 // Evaluación a la que pertenece una prueba escrita y si cuenta en la nota de esa evaluación.
 function evDePE(mod, c, ctx) {
   const ex = c.examen ? (ctx.examenes || []).find((x) => x.id === c.examen) : null;
-  if (ex) return { ex, cuenta: !ex.clase || ex.clase === 'parcial', ev: Number(ex.ev) };
+  if (ex && Number(ex.ev) > 0) return { ex, cuenta: !ex.clase || ex.clase === 'parcial', ev: Number(ex.ev) };
   const evs = [...new Set((c.ces || []).map((x) => Number(ceDe(mod, x)?.ev)).filter(Boolean))];
   return { ex: null, cuenta: true, evs };
 }
@@ -289,6 +289,27 @@ function parteExamen(mod, ev, clave, ctx) {
     items.push({ id: c.id, fecha: c.fecha, titulo: c.titulo || INSTRUMENTOS.PE, valor, peso: 1, ras, ces, comentario: c.filas?.[clave]?.comentario || '' });
   }
   return { items, calculada: media(items.map((x) => x.valor).filter((x) => x !== null)) };
+}
+
+// Por qué un examen teórico del módulo no aparece en la columna «Examen teórico» de una evaluación.
+export function diagnosticoExamenes(mod, ev, ctx) {
+  const out = [];
+  const raices = (ctx.examenes || []).filter((x) => x.modulo === mod.codigo && !x.modeloDe);
+  for (const ex of raices) {
+    const ids = new Set((ctx.examenes || []).filter((y) => y.id === ex.id || y.modeloDe === ex.id).map((y) => y.id));
+    const cals = (ctx.calificaciones || []).filter((c) => c.examen && ids.has(c.examen));
+    const corr = (ctx.correcciones || []).find((c) => c.examen === ex.id);
+    const hojas = Object.values(corr?.filas || {}).filter((f) => f.respuestas).length;
+    const titulo = ex.titulo || 'Examen';
+    const evEx = Number(ex.ev);
+    if (ex.clase && ex.clase !== 'parcial') { if (evEx === Number(ev)) out.push({ titulo, motivo: 'es de recuperación o final: no entra en la nota de la evaluación (cuenta en la nota final)' }); continue; }
+    if (evEx > 0 && evEx !== Number(ev)) continue;
+    if (!hojas && !cals.some((c) => Object.values(c.filas || {}).some((f) => aNumero(f.examen) !== null))) { out.push({ titulo, motivo: 'todavía no tiene tablillas corregidas guardadas (en la corrección, «Leer hojas» y después «Guardar estas hojas»)' }); continue; }
+    if (!cals.length) { out.push({ titulo, motivo: 'tiene tablillas pero no su calificación: abre la corrección y pulsa «Ver las notas del examen teórico»' }); continue; }
+    if (cals.some((c) => c.instrumento !== 'PE')) out.push({ titulo, motivo: 'su calificación no está como prueba escrita' });
+    if (cals.some((c) => c.modulo !== mod.codigo)) out.push({ titulo, motivo: 'su calificación es de otro módulo' });
+  }
+  return out;
 }
 
 function partePracticas(mod, ev, clave, ctx) {
@@ -527,6 +548,7 @@ export function contexto(porTipo, listas) {
     finales: porTipo('final'),
     apartados: porTipo('apartados'),
     examenes: porTipo('examen'),
+    correcciones: porTipo('correccion'),
     apartadosLibreta: listas?.libretaApartados || [
       { peso: 0.25 }, { peso: 0.25 }, { peso: 0.25 }, { peso: 0.25 },
     ],

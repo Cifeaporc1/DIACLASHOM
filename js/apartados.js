@@ -67,6 +67,7 @@ export function vistaEvaluacion(codigoModulo, q) {
       <p class="estado-guardado" id="guardado"></p>
     </div>
     <p class="ayuda" id="aviso-modelo"><strong>Al boletín va el ${esc(N.MODELOS[modelo].toLowerCase())}.</strong> ${modelo === 'apartados' ? 'La tabla enseña cada apartado; la nota por CE y RA sigue calculándose para comparar.' : 'La tabla enseña los RA de la evaluación; la nota por apartados sigue calculándose para comparar.'}</p>
+    ${(() => { const d = N.diagnosticoExamenes(m, ev, c); return d.length ? `<div class="mensaje aviso">Examen teórico que no cuenta en esta evaluación:<ul>${d.map((x) => `<li><strong>${esc(x.titulo)}</strong>: ${esc(x.motivo)}.</li>`).join('')}</ul></div>` : ''; })()}
     ${modelo === 'apartados' ? `<div class="tabla-notas resumen"><table>
       <thead><tr><th>Alumno</th><th>Boletín</th>${N.PARTES.map((p) => `<th>${esc(p.nombre)}<br><small>${pctTexto(p.peso)}</small></th>`).join('')}<th>Por apartados</th><th>Por CE/RA<br><small>comparar</small></th></tr></thead>
       <tbody>${filas.map(({ a, b }) => {
