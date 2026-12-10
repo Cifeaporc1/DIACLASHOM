@@ -669,3 +669,4 @@ table.hoja-impresa > thead > tr > td, table.hoja-impresa > tfoot > tr > td, tabl
 /* Corrección de tablillas */
 .tabla-notas.correccion input.respuestas { width: 16em; font-family: ui-monospace, monospace; letter-spacing: 1px; text-transform: uppercase; }
 .tabla-notas.correccion tr.revisar th, .tabla-notas.correccion tr.revisar td { background: #fff6dc; }
+.lista li.revisar { background: #fff6dc; }

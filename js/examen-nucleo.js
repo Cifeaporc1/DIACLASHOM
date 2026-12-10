@@ -318,8 +318,9 @@ export function aplicarImportacion(examen, imp, modulo, modo = 'añadir') {
 }
 
 // ---------- Corrección de tablillas (10-12-2026) ----------
-// Claude lee las fotos de las portadas y devuelve, por hoja, el nombre escrito, el modelo y la letra de cada casilla:
-// { "diaclashom": "tablillas", "examen": "<id>", "hojas": [ { "nombre": "…", "modelo": "A", "respuestas": "ABD-C?…" } ] }
+// Claude lee las portadas (fotos o un PDF con todas) y devuelve, por hoja, el nombre escrito, el alumno de la lista
+// al que corresponde (clave y seguridad), el modelo y la letra de cada casilla:
+// { "diaclashom": "tablillas", "examen": "<id>", "hojas": [ { "nombre": "…", "clave": "ALU…", "seguridad": "alta", "modelo": "A", "respuestas": "ABD-C?…" } ] }
 // «-» = en blanco; «?» = dudosa (tachón, dos letras, ilegible): hay que revisarla y cuenta como en blanco hasta entonces.
 export function leerTablillas(texto) {
   let t = String(texto || '').trim();
@@ -333,6 +334,8 @@ export function leerTablillas(texto) {
     examen: d.examen || null,
     hojas: d.hojas.map((h) => ({
       nombre: String(h.nombre || '').trim(),
+      clave: String(h.clave || '').trim().toUpperCase(),
+      seguridad: String(h.seguridad || '').trim().toLowerCase(),
       modelo: String(h.modelo || 'A').trim().toUpperCase() || 'A',
       respuestas: limpiarRespuestas(Array.isArray(h.respuestas) ? h.respuestas.map((x) => x || '-').join('') : h.respuestas),
       desarrollo: h.desarrollo === undefined || h.desarrollo === null || h.desarrollo === '' ? null : Number(h.desarrollo),
@@ -392,4 +395,12 @@ export function corregirHoja(examen, respuestas, desarrollo = null) {
     sobran: Math.max(0, r.length - test.length), faltan: Math.max(0, test.length - r.length),
     desarrolloPendiente: pt.nDes > 0 && (desarrollo === null || desarrollo === undefined || desarrollo === ''),
   };
+}
+
+// Soluciones del test de un modelo, en letras y de 10 en 10: «1-10 ABCDABCDAB · 11-20 …»
+export function plantillaSoluciones(examen) {
+  const t = (examen.preguntas || []).filter((p) => p.tipo === 'test').map((p) => LETRAS[p.correcta] || '?').join('');
+  const trozos = [];
+  for (let i = 0; i < t.length; i += 10) trozos.push(`${i + 1}-${Math.min(i + 10, t.length)} ${t.slice(i, i + 10)}`);
+  return trozos.join(' · ');
 }

@@ -40,24 +40,34 @@ export function resumen(raizId) {
 export function textoPeticion(fam) {
   const ex = fam[0];
   const m = modulo(ex.modulo);
-  const lineas = fam.map((e) => {
+  const lineas = fam.flatMap((e) => {
     const pt = X.puntuacion(e);
-    return `- Modelo ${letraDe(e)} (id ${e.id}): ${pt.nTest} preguntas de test${pt.nDes ? ` y ${pt.nDes} de desarrollo` : ''}.`;
+    return [`- Modelo ${letraDe(e)}: ${pt.nTest} preguntas de test${pt.nDes ? ` y ${pt.nDes} de desarrollo (${num(pt.puntosTest)} puntos el test)` : ''}.`, `  Soluciones: ${X.plantillaSoluciones(e)}`];
+  });
+  const lista = alumnosDe(m.grupo).map((a) => {
+    const x = alumno(a.clave) || {};
+    const completo = [x.nombre, x.apellido1, x.apellido2].filter(Boolean).join(' ');
+    return `- ${a.clave}: ${completo || '(sin nombre cargado en la app)'}`;
   });
   return [
     `DIACLASHOM · Corregir tablillas (examen ${ex.id})`,
     `Módulo: ${etiqueta(m.codigo)} ${m.nombre} · ${ex.titulo || 'Examen'} · ${evTexto(ex)}`,
-    'Modelos de este examen:',
+    'Modelos de este examen y sus soluciones:',
     ...lineas,
     '',
-    'Te mando las fotos de las portadas con la tablilla de respuestas. De cada foto lee, sin corregir nada:',
-    '- el nombre del alumno tal como está escrito;',
-    '- el modelo (si la portada pone «MODELO B», «MODELO C»…; si no pone nada, es el A);',
-    '- la letra escrita en cada casilla del test, en orden desde la 1: A, B, C o D; «-» si está en blanco;',
-    '  «?» si hay tachones, dos letras o no se lee con seguridad (y explícalo en "nota").',
-    'Si una foto está cortada o borrosa, dilo y no inventes letras.',
-    'Devuélvelo en un único bloque JSON (como archivo .json si son muchas hojas):',
-    `{"diaclashom":"tablillas","examen":"${ex.id}","hojas":[{"nombre":"…","modelo":"A","respuestas":"ABDC-A?…","nota":"casilla 12: dos letras"}]}`,
+    'Alumnos del curso (clave: nombre):',
+    ...lista,
+    '',
+    'Te mando las portadas con la tablilla de respuestas (fotos o un PDF con todas). De cada portada:',
+    '- comprueba en la carátula que es este examen y lee el modelo («MODELO B»…; si no pone nada, es el A). Si es de otro examen, dilo y no la incluyas;',
+    '- lee el nombre tal como está escrito y asígnalo a un alumno de la lista (aunque ponga un solo apellido, el nombre incompleto o poco legible).',
+    '  Pon su clave y la seguridad de la asignación: alta, media o baja. No asignes dos hojas al mismo alumno. Si no puedes decidir, deja la clave vacía y explícalo en "nota";',
+    '- lee la letra de cada casilla del test, en orden desde la 1: A, B, C o D; «-» si está en blanco;',
+    '  «?» si hay tachones, dos letras o no se lee con seguridad (y explícalo en "nota"). No adivines letras;',
+    '- corrige con las soluciones de su modelo y nota = (A − E/3) × puntos del test / nº de preguntas (en blanco no cuenta; mínimo 0).',
+    'En el chat dame una tabla con nombre escrito, alumno asignado, modelo, aciertos, fallos, en blanco y nota.',
+    'Y devuélveme las hojas en un único bloque JSON (como archivo .json si son muchas) para cargarlo en la app, que vuelve a corregir con sus plantillas:',
+    `{"diaclashom":"tablillas","examen":"${ex.id}","hojas":[{"nombre":"lo escrito","clave":"ALU…","seguridad":"alta","modelo":"A","respuestas":"ABDC-A?…","nota":"casilla 12: dos letras"}]}`,
   ].join('\n');
 }
 
@@ -107,11 +117,12 @@ export function vistaCorreccion(exId) {
     <details class="tarjeta plegable" ${Object.keys(filas).length ? '' : 'open'}>
       <summary>1. Leer las fotos con Claude</summary>
       <ol class="ayuda">
-        <li>Copia la petición y pégala en el chat del proyecto DIACLASHOM junto con las fotos de las portadas.</li>
-        <li>Claude te devuelve un bloque JSON (o un archivo .json) con las letras de cada hoja.</li>
+        <li>Copia la petición y pégala en el chat del proyecto DIACLASHOM junto con las portadas (fotos o un PDF con todas). La petición lleva la lista de la clase y las soluciones de cada modelo.</li>
+        <li>Claude asigna cada hoja a un alumno, la corrige y te devuelve una tabla y un bloque JSON (o un archivo .json).</li>
         <li>Pégalo aquí o carga el archivo y pulsa «Leer hojas». Revisa los emparejamientos y pulsa «Guardar».</li>
       </ol>
-      <p class="mensaje aviso" style="margin:0 0 8px">Las fotos llevan el nombre del alumno y salen del móvil al mandarlas al chat (lo decidiste así el 10-12-2026). En la app las respuestas quedan cifradas.</p>
+      <p class="mensaje aviso" style="margin:0 0 8px">La petición lleva los nombres de la clase y las portadas llevan el nombre de cada alumno: salen del móvil al mandarlas al chat (lo decidiste así el 10-12-2026). En la app todo queda cifrado.</p>
+      ${alumnos.some((a) => { const x = alumno(a.clave) || {}; return !x.nombre && !x.apellido1; }) ? '<p class="mensaje aviso" style="margin:0 0 8px">Hay alumnos sin nombre cargado en la app: Claude no podrá asignarles su hoja por el nombre. Cárgalos en Alumnos → Nombres.</p>' : ''}
       <div class="botones dos">
         <button class="boton secundario" type="button" id="b-pedir">Copiar petición para Claude</button>
         <label class="boton secundario" style="cursor:pointer">Cargar archivo .json<input type="file" id="i-hojas" hidden></label>
@@ -217,8 +228,8 @@ export function vistaCorreccion(exId) {
     $('#a-hojas').innerHTML = `
       ${otro ? '<p class="mensaje aviso">Estas hojas se leyeron para otro examen. Comprueba que es el correcto antes de guardar.</p>' : ''}
       <p>${d.hojas.length} hoja${d.hojas.length === 1 ? '' : 's'}. Comprueba a quién corresponde cada una:</p>
-      <ul class="lista">${d.hojas.map((h, i) => `<li><span class="crece">«${esc(h.nombre || 'sin nombre')}» · modelo ${esc(h.modelo)} · ${h.respuestas.length} letras${h.nota ? `<span class="sub">${esc(h.nota)}</span>` : ''}</span>
-        <select data-hoja="${i}">${opciones(X.emparejarNombre(h.nombre, lista))}</select></li>`).join('')}</ul>
+      <ul class="lista">${d.hojas.map((h, i) => `<li class="${h.seguridad && h.seguridad !== 'alta' ? 'revisar' : ''}"><span class="crece">«${esc(h.nombre || 'sin nombre')}» · modelo ${esc(h.modelo)} · ${h.respuestas.length} letras${h.seguridad ? ` · asignación ${esc(h.seguridad)}` : ''}${h.nota ? `<span class="sub">${esc(h.nota)}</span>` : ''}</span>
+        <select data-hoja="${i}">${opciones(alumnos.some((a) => a.clave === h.clave) ? h.clave : X.emparejarNombre(h.nombre, lista))}</select></li>`).join('')}</ul>
       <button class="boton" type="button" id="b-guardar-hojas">Guardar estas hojas</button>`;
     $('#b-guardar-hojas').addEventListener('click', async () => {
       const elegidos = $$('[data-hoja]').map((s) => s.value);

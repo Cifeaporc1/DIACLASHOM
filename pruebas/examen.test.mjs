@@ -156,4 +156,12 @@ ok('leer importación de fuentes', X.leerImportacion('```json\n{"diaclashom":"ex
   ok('apellidos con tilde', X.emparejarNombre('Luis Lopez Saez', lista), 'K3');
 }
 
+{
+  const T = (c) => ({ tipo: 'test', correcta: c });
+  const ex12 = { preguntas: [0,1,2,3,0,1,2,3,0,1,2,3].map(T) };
+  ok('plantilla de soluciones de 10 en 10', X.plantillaSoluciones(ex12), '1-10 ABCDABCDAB · 11-12 CD');
+  const L = X.leerTablillas('{"diaclashom":"tablillas","hojas":[{"nombre":"Lopez","clave":"aluprigasa3","seguridad":"Media","respuestas":"AB"}]}');
+  ok('lee la clave asignada y la seguridad', [L.hojas[0].clave, L.hojas[0].seguridad], ['ALUPRIGASA3', 'media']);
+}
+
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');
