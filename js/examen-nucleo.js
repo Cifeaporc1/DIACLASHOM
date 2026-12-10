@@ -316,3 +316,80 @@ export function aplicarImportacion(examen, imp, modulo, modo = 'añadir') {
   preguntas = barajarRespuestas(preguntas, { solo }).map(({ __nueva, ...q }) => q);
   return { preguntas, cambiadas, nuevas };
 }
+
+// ---------- Corrección de tablillas (10-12-2026) ----------
+// Claude lee las fotos de las portadas y devuelve, por hoja, el nombre escrito, el modelo y la letra de cada casilla:
+// { "diaclashom": "tablillas", "examen": "<id>", "hojas": [ { "nombre": "…", "modelo": "A", "respuestas": "ABD-C?…" } ] }
+// «-» = en blanco; «?» = dudosa (tachón, dos letras, ilegible): hay que revisarla y cuenta como en blanco hasta entonces.
+export function leerTablillas(texto) {
+  let t = String(texto || '').trim();
+  const i = t.indexOf('{');
+  const j = t.lastIndexOf('}');
+  if (i < 0 || j < i) throw new Error('No encuentro el bloque JSON de las tablillas.');
+  let d;
+  try { d = JSON.parse(t.slice(i, j + 1)); } catch { throw new Error('El JSON de las tablillas no es válido.'); }
+  if (!Array.isArray(d.hojas)) throw new Error('El JSON no trae la lista «hojas».');
+  return {
+    examen: d.examen || null,
+    hojas: d.hojas.map((h) => ({
+      nombre: String(h.nombre || '').trim(),
+      modelo: String(h.modelo || 'A').trim().toUpperCase() || 'A',
+      respuestas: limpiarRespuestas(Array.isArray(h.respuestas) ? h.respuestas.map((x) => x || '-').join('') : h.respuestas),
+      desarrollo: h.desarrollo === undefined || h.desarrollo === null || h.desarrollo === '' ? null : Number(h.desarrollo),
+      nota: String(h.nota || h.dudas || '').trim(),
+    })),
+  };
+}
+
+// Deja solo A-D, «-» y «?». Acepta minúsculas, espacios y separadores.
+export function limpiarRespuestas(s) {
+  return String(s || '').toUpperCase().replace(/[\s,;|/]/g, '').replace(/[_·.]/g, '-').replace(/[^ABCD?-]/g, '?');
+}
+
+const sinAcentos = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-zñ\s]/g, ' ').split(/\s+/).filter((x) => x.length > 1);
+
+// Empareja el nombre escrito en la hoja con un alumno de la lista: [{clave, palabras:[…]}].
+// Devuelve la clave si hay un candidato claro (comparte al menos 2 palabras, o 1 si el nombre escrito solo tiene una, y nadie empata).
+export function emparejarNombre(escrito, alumnos) {
+  const p = new Set(sinAcentos(escrito));
+  if (!p.size) return null;
+  const puntos = alumnos.map((a) => ({ clave: a.clave, n: sinAcentos(a.palabras.join(' ')).filter((x) => p.has(x)).length }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  if (!puntos.length) return null;
+  const minimo = Math.min(2, p.size);
+  if (puntos[0].n < minimo) return null;
+  if (puntos[1] && puntos[1].n === puntos[0].n) return null;
+  return puntos[0].clave;
+}
+
+// Corrige una hoja con un modelo del examen. respuestas: texto con una letra por pregunta de test, en orden.
+export function corregirHoja(examen, respuestas, desarrollo = null) {
+  const test = (examen.preguntas || []).filter((p) => p.tipo === 'test');
+  const r = limpiarRespuestas(respuestas);
+  const acertadas = [];
+  const falladas = [];
+  const blanco = [];
+  const dudosas = [];
+  test.forEach((p, i) => {
+    const c = r[i];
+    const n = i + 1;
+    if (c === '?') { dudosas.push(n); blanco.push(n); return; }
+    if (!c || c === '-') { blanco.push(n); return; }
+    if (LETRAS.indexOf(c) === Number(p.correcta)) acertadas.push(n); else falladas.push(n);
+  });
+  // Misma fórmula que la portada: (A − E/3) × puntos del test / N (+ desarrollo), mínimo 0
+  const arr = [];
+  let k = 0;
+  for (const p of examen.preguntas || []) {
+    if (p.tipo === 'test') { const c = r[k++]; arr.push(c && LETRAS.includes(c) ? LETRAS.indexOf(c) : null); } else arr.push(0);
+  }
+  let nota = notaTablilla(examen, arr);
+  const pt = puntuacion(examen);
+  if (pt.nDes && desarrollo !== null && !Number.isNaN(Number(desarrollo))) nota = Math.round(Math.min(pt.total, nota + Number(desarrollo)) * 100) / 100;
+  return {
+    n: test.length, aciertos: acertadas.length, fallos: falladas.length, blancos: blanco.length,
+    acertadas, falladas, blanco, dudosas, nota,
+    sobran: Math.max(0, r.length - test.length), faltan: Math.max(0, test.length - r.length),
+    desarrolloPendiente: pt.nDes > 0 && (desarrollo === null || desarrollo === undefined || desarrollo === ''),
+  };
+}

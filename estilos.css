@@ -665,3 +665,7 @@ table.hoja-impresa { width: 100%; border-collapse: collapse; }
 table.hoja-impresa > thead > tr > td, table.hoja-impresa > tfoot > tr > td, table.hoja-impresa > tbody > tr > td { padding: 0 18mm; }
 .cab-pagina { height: 16mm; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3mm; box-sizing: border-box; font: 8.5pt Arial, Liberation Sans, sans-serif; color: #404040; border-bottom: 0.5pt solid #a6a6a6; margin-bottom: 5mm; }
 .pie-pagina { height: 14mm; }
+
+/* Corrección de tablillas */
+.tabla-notas.correccion input.respuestas { width: 16em; font-family: ui-monospace, monospace; letter-spacing: 1px; text-transform: uppercase; }
+.tabla-notas.correccion tr.revisar th, .tabla-notas.correccion tr.revisar td { background: #fff6dc; }

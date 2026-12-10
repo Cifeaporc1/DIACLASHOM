@@ -11,6 +11,7 @@ import * as Diario from './diario.js';
 import * as Calificar from './calificar.js';
 import * as Cierre from './cierre.js';
 import * as Apartados from './apartados.js';
+import * as Correccion from './correccion.js';
 import * as Exportar from './exportar.js';
 import * as Cifeafarm from './cifeafarm.js';
 
@@ -335,6 +336,7 @@ async function pintar() {
       case 'faltas': return Cierre.vistaFaltas(param);
       case 'final': return Cierre.vistaFinal(param);
       case 'evaluacion': return Apartados.vistaEvaluacion(param, q);
+      case 'correccion': return Correccion.vistaCorreccion(param);
       case 'apartados-alumno': { const [mod, clave] = location.hash.split('?')[0].split('/').slice(2).map(decodeURIComponent); return Apartados.vistaApartadosAlumno(mod, clave, q); }
       case 'final-alumno': { const [mod, clave] = location.hash.split('?')[0].split('/').slice(2).map(decodeURIComponent); return Cierre.vistaFinalAlumno(mod, clave); }
       case 'nota-alumno': { const [mod, clave] = location.hash.split('?')[0].split('/').slice(2).map(decodeURIComponent); return Calificar.vistaNotaAlumno(mod, clave, q); }
@@ -403,6 +405,7 @@ Diario.configurar({ marco });
 Calificar.configurar({ marco });
 Cierre.configurar({ marco });
 Apartados.configurar({ marco });
+Correccion.configurar({ marco });
 Nombres.configurar({ marco });
 Agenda.configurar({ marco, pintar: () => pintar() });
 Curso.configurar({ marco, pintar: () => pintar() });

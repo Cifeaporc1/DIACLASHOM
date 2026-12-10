@@ -125,4 +125,35 @@ ok('fuentes: puestas por número, enunciado o casi igual', RF.preguntas.map((q) 
 ok('fuentes: avisa de las que no encuentra', [RF.puestas, RF.sinEncontrar], [3, [7]]);
 ok('fuentes: no toca el examen original', 'fuente' in EF.preguntas[0], false);
 ok('leer importación de fuentes', X.leerImportacion('```json\n{"diaclashom":"examen","fuentes":[{"n":1,"fuente":"x"}]}\n```').fuentes.length, 1);
+// ---------- Corrección de tablillas (10-12-2026) ----------
+{
+  const T = (c) => ({ tipo: 'test', correcta: c });
+  const ex80 = { preguntas: Array.from({ length: 80 }, (_, i) => T(i % 4)) };
+  const todas = Array.from({ length: 80 }, (_, i) => 'ABCD'[i % 4]).join('');
+  ok('tablilla perfecta: 10', X.corregirHoja(ex80, todas).nota, 10);
+  // 60 aciertos, 15 fallos, 5 en blanco: (60 − 15/3) × 10 / 80 = 6,875 → 6,88
+  const r = todas.split('');
+  for (let i = 60; i < 75; i++) r[i] = r[i] === 'A' ? 'B' : 'A';
+  for (let i = 75; i < 80; i++) r[i] = '-';
+  const h = X.corregirHoja(ex80, r.join(''));
+  ok('60 A, 15 E, 5 en blanco', [h.aciertos, h.fallos, h.blancos, h.n], [60, 15, 5, 80]);
+  ok('nota con la fórmula (A − E/3) × 10 / N', h.nota, 6.88);
+  ok('números de las preguntas en blanco', h.blanco, [76, 77, 78, 79, 80]);
+  ok('nunca baja de 0', X.corregirHoja(ex80, 'B'.repeat(80)).nota, 0);
+  const d = X.corregirHoja(ex80, todas.slice(0, 10) + '?' + todas.slice(11));
+  ok('dudosa: cuenta en blanco y se avisa', [d.blancos, d.dudosas], [1, [11]]);
+  ok('faltan letras: se avisa', X.corregirHoja(ex80, todas.slice(0, 78)).faltan, 2);
+  ok('minúsculas y espacios valen', X.corregirHoja({ preguntas: [T(0), T(1)] }, 'a b').aciertos, 2);
+  // test + desarrollo: 6 puntos test (4 preguntas) + 4 de desarrollo
+  const exD = { puntosTest: 6, puntosDesarrollo: 4, preguntas: [T(0), T(1), T(2), T(3), { tipo: 'desarrollo' }] };
+  ok('test y desarrollo: 3 aciertos 1 fallo = (3 − 1/3) × 6/4 = 4; + 2,5 de desarrollo', X.corregirHoja(exD, 'ABCA', 2.5).nota, 6.5);
+  ok('desarrollo pendiente se avisa', X.corregirHoja(exD, 'ABCD').desarrolloPendiente, true);
+  const L = X.leerTablillas('Aquí tienes:\n```json\n{"diaclashom":"tablillas","examen":"e1","hojas":[{"nombre":"Ana López","modelo":"b","respuestas":"AB-?"},{"nombre":"Luis","respuestas":["A",null,"c"]}]}\n```');
+  ok('leer tablillas', L.hojas.map((x) => [x.modelo, x.respuestas]), [['B', 'AB-?'], ['A', 'A-C']]);
+  const lista = [{ clave: 'K1', palabras: ['Ana María', 'López', 'García'] }, { clave: 'K2', palabras: ['Ana', 'Pérez', 'Ruiz'] }, { clave: 'K3', palabras: ['Luis', 'López', 'Sáez'] }];
+  ok('empareja por dos palabras, sin acentos', X.emparejarNombre('ana lopez', lista), 'K1');
+  ok('si hay empate no empareja', X.emparejarNombre('Ana', lista), null);
+  ok('apellidos con tilde', X.emparejarNombre('Luis Lopez Saez', lista), 'K3');
+}
+
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

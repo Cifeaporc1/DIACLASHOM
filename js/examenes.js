@@ -390,6 +390,7 @@ export function vistaExamen(id, q = {}) {
       <button class="boton" type="button" id="b-word" ${ex.preguntas.length ? '' : 'disabled'}>Word corregido (soluciones e informe)</button>
       <button class="boton secundario" type="button" id="b-pdf" ${ex.preguntas.length ? '' : 'disabled'}>PDF para imprimir (sin soluciones)</button>
       <p class="ayuda" style="margin:0">El PDF se hace con «Imprimir»: en el cuadro que sale elige «Guardar como PDF».</p>
+      <a class="boton secundario" href="#/correccion/${esc(ex.modeloDe || ex.id)}">Corregir tablillas (fotos de las portadas)</a>
       <button class="boton secundario" type="button" id="b-calif" ${cob.cesNota.length ? '' : 'disabled'}>${calificacionDeFamilia(ex) ? 'Abrir la calificación (PE) del examen' : 'Crear la calificación (PE) con sus CE'}</button>
       ${ex.modelo || D.porTipo('examen').some((x) => x.modeloDe === ex.id) ? '<p class="ayuda" style="margin:0">El original y sus modelos comparten una sola calificación: pon ahí la nota de cada alumno, haya hecho el modelo que haya hecho.</p>' : ''}
     </div>

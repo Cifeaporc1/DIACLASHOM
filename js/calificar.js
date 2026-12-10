@@ -653,6 +653,14 @@ export function vistaNotas() {
     <p class="ayuda">${esc(etiqueta(m.codigo))} · ${esc(m.nombre)} · ${esc(grupo(m.grupo)?.nombre || '')} · RA de esta evaluación: ${m.ra.filter((r) => r.ev === evNotas).map((r) => esc(r.codigo)).join(', ')}</p>
     <div class="botones dos">
       <a class="boton" href="#/evaluacion/${esc(m.codigo)}?ev=${evNotas}">Notas por apartados de la ${evTexto(evNotas)}</a>
+    </div>
+    ${(() => {
+      const exs = D.porTipo('examen').filter((x) => x.modulo === m.codigo && !x.modeloDe && (Number(x.ev) === evNotas || x.clase === 'final' || x.clase === 'extraordinaria'));
+      const fam = (x) => D.porTipo('examen').filter((y) => y.id === x.id || y.modeloDe === x.id).map((y) => y.modelo || 'A').sort().join(', ');
+      const hechas = (x) => Object.values(D.porTipo('correccion').find((c) => c.examen === x.id)?.filas || {}).filter((f) => f.respuestas).length;
+      return `<h2>Exámenes de la ${evTexto(evNotas)}</h2>${exs.length ? `<ul class="lista">${exs.map((x) => `<li><a class="crece" href="#/correccion/${esc(x.id)}">${esc(x.titulo || 'Examen')}<span class="sub">${x.clase === 'final' || x.clase === 'extraordinaria' ? 'Final · ' : x.clase === 'recuperacion' ? 'Recuperación · ' : ''}modelos ${esc(fam(x))} · ${(x.preguntas || []).length} preguntas · ${hechas(x)} tablillas corregidas</span></a><a class="enlace" href="#/correccion/${esc(x.id)}">Corregir</a></li>`).join('')}</ul>` : '<p class="vacio">No hay exámenes de esta evaluación. Créalos en Más → Exámenes.</p>'}`;
+    })()}
+    <div class="botones dos">
       <button class="boton" type="button" id="b-cal">Calificar trabajo, prueba u OD</button>
       <button class="boton secundario" type="button" id="b-lib">Libreta de la ${evTexto(evNotas)}</button>
       <button class="boton secundario" type="button" id="b-faltas">Faltas de la ${evTexto(evNotas)}</button>
