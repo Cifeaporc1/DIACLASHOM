@@ -239,7 +239,7 @@ export function notaEvaluacion(mod, ev, clave, ctx) {
 // ---------- Nota por apartados ----------
 
 export const PARTES = [
-  { id: 'examen', nombre: 'Examen', peso: 0.45 },
+  { id: 'examen', nombre: 'Examen teórico', peso: 0.45 },
   { id: 'practicas', nombre: 'Prácticas', peso: 0.2 },
   { id: 'libreta', nombre: 'Libreta', peso: 0.2 },
   { id: 'actitud', nombre: 'Faltas y actitud', peso: 0.15 },

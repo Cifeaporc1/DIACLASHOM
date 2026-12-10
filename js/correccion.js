@@ -101,7 +101,7 @@ export function vistaCorreccion(exId) {
   const fila = (a) => {
     const f = filas[a.clave] || {};
     return `<tr data-clave="${esc(a.clave)}">
-      <th scope="row">${nombreHTML(a.clave)}${f.nombreHoja ? `<br><small>Hoja: «${esc(f.nombreHoja)}»</small>` : ''}</th>
+      <th scope="row">${nombreHTML(a.clave)}${f.nombreHoja ? `<br><small>Hoja: «${esc(f.nombreHoja)}»</small>` : ''}${f.respuestas ? '<br><button type="button" class="boton mini" data-revisar>Revisar hoja</button>' : ''}</th>
       <td><select data-modelo>${letras.map((l) => `<option ${l === (f.modelo || 'A') ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
       <td data-nota></td><td data-a></td><td data-f></td><td data-b></td><td data-n></td>
       ${hayDes ? `<td><input type="text" inputmode="decimal" class="nota" data-des value="${esc(f.desarrollo ?? '')}" aria-label="Puntos de desarrollo"></td>` : ''}
@@ -109,7 +109,7 @@ export function vistaCorreccion(exId) {
     </tr>`;
   };
 
-  marco(`Corregir tablillas · ${etiqueta(m.codigo)}`, `
+  marco(`Examen teórico · ${etiqueta(m.codigo)}`, `
     <div class="tarjeta">
       <strong>${esc(ex.titulo || 'Examen')}</strong> · ${evTexto(ex)}<br>
       <span class="sub">Modelos: ${fam.map((e) => `${letraDe(e)} (${X.puntuacion(e).nTest} test${X.puntuacion(e).nDes ? ` + ${X.puntuacion(e).nDes} desarrollo` : ''})`).join(' · ')}. Nota del test = (A − E/3) × puntos del test / N; en blanco no cuenta.</span>
@@ -132,7 +132,8 @@ export function vistaCorreccion(exId) {
       <div id="a-hojas" class="ayuda"></div>
     </details>
     <h2>2. Resultados</h2>
-    <p class="ayuda">Respuestas: una letra por pregunta de test, en orden (A, B, C, D; «-» en blanco; «?» dudosa, que cuenta como en blanco hasta que la corrijas). Puedes escribirlas o corregirlas a mano.</p>
+    <p class="ayuda">Las filas en amarillo tienen casillas dudosas («?», cuentan como en blanco) o les faltan letras. Pulsa «Revisar hoja» para ver las 90 casillas una a una y corregir las dudosas con la hoja en la mano. También puedes escribir las letras seguidas en la columna Respuestas (A, B, C, D; «-» en blanco).</p>
+    <div id="revision"></div>
     <div class="tabla-notas correccion"><table>
       <thead><tr><th>Alumno</th><th>Modelo</th><th>Nota</th><th>Aciertos</th><th>Fallos</th><th>En blanco</th><th>Nº</th>${hayDes ? '<th>Desarrollo<br><small>puntos</small></th>' : ''}<th>Respuestas</th></tr></thead>
       <tbody>${alumnos.map(fila).join('')}</tbody>
@@ -141,9 +142,9 @@ export function vistaCorreccion(exId) {
     <div id="avisos"></div>
     <div class="botones dos">
       <button class="boton" type="button" id="b-excel">Descargar tabla (Excel)</button>
-      <button class="boton secundario" type="button" id="b-calif">Abrir la calificación del examen</button>
+      <button class="boton secundario" type="button" id="b-calif">Ver las notas del examen teórico</button>
     </div>
-    <p class="ayuda">La nota se pasa sola a la calificación PE del examen (la misma para el original y sus modelos), que es la que cuenta en el apartado Examen de la evaluación y en sus CE.</p>
+    <p class="ayuda">Es el examen teórico (prueba escrita): la nota se pasa sola a su calificación (la misma para el original y sus modelos), que cuenta en el apartado «Examen teórico» de la evaluación y en los CE de prueba escrita. No se mezcla con prácticas ni con el examen práctico final.</p>
   `, { volver: '#/notas', pestana: 'notas', editable: true });
 
   const aviso = $('#guardado');
@@ -198,6 +199,52 @@ export function vistaCorreccion(exId) {
     cambiar(tr, { respuestas: limpio, modelo: tr.querySelector('[data-modelo]').value });
   }));
   $$('[data-modelo]').forEach((s) => s.addEventListener('change', () => cambiar(s.closest('tr'), { modelo: s.value })));
+
+  // ---- Revisar una hoja casilla a casilla ----
+  const abrirRevision = (clave) => {
+    const caja = $('#revision');
+    const tr = raiz().querySelector(`tr[data-clave="${CSS.escape(clave)}"]`);
+    const f = reg?.filas?.[clave] || filas[clave] || {};
+    const exM = fam.find((e) => letraDe(e) === (f.modelo || 'A')) || fam[0];
+    const test = (exM.preguntas || []).filter((p) => p.tipo === 'test');
+    const letrasR = X.limpiarRespuestas(f.respuestas || '').padEnd(test.length, '-').split('').slice(0, test.length);
+    const r = corregirFila(fam, f);
+    const estado = (i) => {
+      const c = letrasR[i];
+      if (c === '?') return 'dudosa';
+      if (c === '-') return 'blanco';
+      return X.LETRAS.indexOf(c) === Number(test[i].correcta) ? 'bien' : 'mal';
+    };
+    const celda = (i) => `<label class="casilla ${estado(i)}" data-i="${i}"><span>${i + 1}</span><select data-casilla="${i}" aria-label="Pregunta ${i + 1}">${['A', 'B', 'C', 'D', '-', '?'].map((l) => `<option ${l === letrasR[i] ? 'selected' : ''} value="${l}">${l === '-' ? '–' : l}</option>`).join('')}</select></label>`;
+    caja.innerHTML = `<div class="tarjeta revision-hoja">
+      <div class="fila-titulo"><strong>${nombreHTML(clave)}</strong> · modelo ${esc(f.modelo || 'A')}<button type="button" class="boton mini secundario" id="b-cerrar-rev">Cerrar</button></div>
+      ${f.notaLectura ? `<p class="mensaje aviso">Claude: ${esc(f.notaLectura)}</p>` : ''}
+      <p class="ayuda" id="rev-resumen"></p>
+      <label class="campo-check"><input type="checkbox" id="solo-dudosas" ${r.dudosas.length ? 'checked' : ''}> Ver solo las dudosas${r.dudosas.length ? ` (${r.dudosas.length})` : ''}</label>
+      <div class="rejilla-casillas">${test.map((_, i) => celda(i)).join('')}</div>
+      <p class="ayuda">Verde: acierto · rojo: fallo · gris: en blanco · amarillo: dudosa. Elige la letra que ves en la hoja («–» si está en blanco). Se guarda solo.</p>
+    </div>`;
+    const resumenRev = () => {
+      const x = corregirFila(fam, reg?.filas?.[clave] || f);
+      $('#rev-resumen').innerHTML = `Nota <strong>${fmt(x.nota)}</strong> · ${x.aciertos} aciertos · ${x.fallos} fallos · ${x.blancos} en blanco${x.dudosas.length ? ` · <span class="vencido">dudosas: ${x.dudosas.join(', ')}</span>` : ''}`;
+    };
+    const filtrar = () => { const solo = $('#solo-dudosas').checked; caja.querySelectorAll('.casilla').forEach((l) => { l.hidden = solo && !l.classList.contains('dudosa'); }); };
+    resumenRev();
+    filtrar();
+    $('#solo-dudosas').addEventListener('change', filtrar);
+    $('#b-cerrar-rev').addEventListener('click', () => { caja.innerHTML = ''; tr?.scrollIntoView({ block: 'center' }); });
+    caja.querySelectorAll('[data-casilla]').forEach((sel) => sel.addEventListener('change', async () => {
+      const i = Number(sel.dataset.casilla);
+      letrasR[i] = sel.value;
+      sel.closest('.casilla').className = `casilla ${estado(i)}`;
+      const texto = letrasR.join('');
+      tr.querySelector('[data-resp]').value = texto;
+      await cambiar(tr, { respuestas: texto, modelo: f.modelo || 'A' });
+      resumenRev();
+    }));
+    caja.scrollIntoView({ block: 'start' });
+  };
+  $$('[data-revisar]').forEach((b) => b.addEventListener('click', () => abrirRevision(b.closest('tr').dataset.clave)));
   $$('[data-des]').forEach((inp) => inp.addEventListener('input', () => {
     const v = inp.value.trim() === '' ? null : Number(inp.value.replace(',', '.'));
     if (v !== null && Number.isNaN(v)) return;

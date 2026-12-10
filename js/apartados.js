@@ -66,20 +66,31 @@ export function vistaEvaluacion(codigoModulo, q) {
       </div>
       <p class="estado-guardado" id="guardado"></p>
     </div>
-    <div class="tabla-notas resumen"><table>
-      <thead><tr><th>Alumno</th>${N.PARTES.map((p) => `<th>${esc(p.nombre)}<br><small>${pctTexto(p.peso)}</small></th>`).join('')}<th>Por apartados</th><th>Por CE/RA</th><th>Boletín</th></tr></thead>
+    <p class="ayuda" id="aviso-modelo"><strong>Al boletín va el ${esc(N.MODELOS[modelo].toLowerCase())}.</strong> ${modelo === 'apartados' ? 'La tabla enseña cada apartado; la nota por CE y RA sigue calculándose para comparar.' : 'La tabla enseña los RA de la evaluación; la nota por apartados sigue calculándose para comparar.'}</p>
+    ${modelo === 'apartados' ? `<div class="tabla-notas resumen"><table>
+      <thead><tr><th>Alumno</th><th>Boletín</th>${N.PARTES.map((p) => `<th>${esc(p.nombre)}<br><small>${pctTexto(p.peso)}</small></th>`).join('')}<th>Por apartados</th><th>Por CE/RA<br><small>comparar</small></th></tr></thead>
       <tbody>${filas.map(({ a, b }) => {
         const act = b.ap.partes.find((p) => p.id === 'actitud');
         return `<tr data-clave="${esc(a.clave)}">
         <th scope="row"><a href="#/apartados-alumno/${esc(m.codigo)}/${esc(a.clave)}?ev=${ev}">${nombreHTML(a.clave)}</a></th>
+        <td data-bol class="${b.boletin !== null && b.boletin < 5 ? 'bajo' : ''}"><strong>${b.boletinTexto}</strong></td>
         ${b.ap.partes.filter((p) => p.id !== 'actitud').map((p) => `<td class="${claseBajo(p.valor)}">${celdaParte(p)}</td>`).join('')}
         <td><input type="text" inputmode="decimal" class="nota" data-actitud="${esc(a.clave)}" value="${esc(act.manual ?? '')}" aria-label="Faltas y actitud de ${esc(a.clave)}" title="Faltas sin justificar en la ${evTexto(ev)}: ${num(act.faltasEv.injustificadas)} h"><small data-faltas>${act.faltasEv.injustificadas ? `${num(act.faltasEv.injustificadas)} h` : ''}</small></td>
         <td data-ap class="calc ${claseBajo(b.ap.real)}">${fmt(b.ap.real)}${b.ap.real !== null && !b.ap.completa ? '<small>*</small>' : ''}</td>
         <td data-ce class="${claseBajo(b.ce.real)}">${fmt(b.ce.real)}</td>
-        <td data-bol class="${b.boletin !== null && b.boletin < 5 ? 'bajo' : ''}"><strong>${b.boletinTexto}</strong></td>
       </tr>`;
       }).join('')}</tbody>
-    </table></div>
+    </table></div>` : `<div class="tabla-notas resumen"><table>
+      <thead><tr><th>Alumno</th><th>Boletín</th><th>Por CE/RA</th>${m.ra.filter((r) => r.ev === ev).map((r) => `<th>${esc(r.codigo)}</th>`).join('')}<th>Ajuste</th><th>Por apartados<br><small>comparar</small></th></tr></thead>
+      <tbody>${filas.map(({ a, b }) => `<tr data-clave="${esc(a.clave)}">
+        <th scope="row"><a href="#/nota-alumno/${esc(m.codigo)}/${esc(a.clave)}?ev=${ev}">${nombreHTML(a.clave)}</a></th>
+        <td data-bol class="${b.boletin !== null && b.boletin < 5 ? 'bajo' : ''}"><strong>${b.boletinTexto}</strong></td>
+        <td class="${claseBajo(b.ce.real)}"><strong>${fmt(b.ce.real)}</strong></td>
+        ${b.ce.ras.map((r) => `<td class="${claseBajo(r.valor)}">${fmt(r.valor, 1)}</td>`).join('')}
+        <td>${b.ce.ajuste ? (b.ce.ajuste > 0 ? '+' : '') + fmt(b.ce.ajuste, 1) : ''}</td>
+        <td class="${claseBajo(b.ap.real)}"><a href="#/apartados-alumno/${esc(m.codigo)}/${esc(a.clave)}?ev=${ev}">${fmt(b.ap.real)}</a>${b.ap.real !== null && !b.ap.completa ? '<small>*</small>' : ''}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>`}
     <p class="ayuda">✎ nota puesta a mano · ⓘ tiene aclaración · * provisional (falta algún apartado; se calcula con los que hay). NE: más faltas del límite (${num(N.limiteFaltas(m))} h) o libreta sin entregar. Toca un alumno para ver de dónde sale cada apartado, cambiar notas y poner aclaraciones.</p>
     <div class="botones dos">
       <a class="boton secundario" href="#/notas">Volver a Notas</a>

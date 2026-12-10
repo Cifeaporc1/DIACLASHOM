@@ -670,3 +670,17 @@ table.hoja-impresa > thead > tr > td, table.hoja-impresa > tfoot > tr > td, tabl
 .tabla-notas.correccion input.respuestas { width: 16em; font-family: ui-monospace, monospace; letter-spacing: 1px; text-transform: uppercase; }
 .tabla-notas.correccion tr.revisar th, .tabla-notas.correccion tr.revisar td { background: #fff6dc; }
 .lista li.revisar { background: #fff6dc; }
+/* Examen teórico: tarjetas en Notas y revisión casilla a casilla (v0.21) */
+.tarjeta.examen-teorico strong { display: block; }
+.tarjeta.examen-teorico .botones { margin-top: 10px; }
+.boton.mini { display: inline-block; width: auto; min-height: 0; padding: 4px 10px; margin-top: 4px; font-size: .82rem; }
+.revision-hoja .fila-titulo { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.campo-check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.rejilla-casillas { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+.casilla { display: flex; flex-direction: column; align-items: center; padding: 4px; border-radius: 8px; border: 1.5px solid var(--borde, #ccc); font-size: .8rem; }
+.casilla[hidden] { display: none; }
+.casilla select { width: 100%; font-size: 1rem; text-align: center; padding: 4px 0; }
+.casilla.bien { background: #e3f3e3; border-color: #7bbf7b; }
+.casilla.mal { background: #fbe3e1; border-color: #d98a84; }
+.casilla.blanco { background: #f0f0ee; }
+.casilla.dudosa { background: #fff1b8; border-color: #e0b400; border-width: 2.5px; }

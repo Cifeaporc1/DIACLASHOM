@@ -32,11 +32,11 @@ function selectorCE({ caja, mods, filtro, elegidos, alCambiar, utInicial = '' })
   let ut = utInicial;
   function pintar() {
     const uts = utsDe(mods);
-    const opciones = `<option value="">Elige UT…</option>${uts.map((u) => `<option ${u === ut ? 'selected' : ''}>${esc(u)}</option>`).join('')}`;
+    const opciones = `<option value="">Elige UT…</option><option value="*" ${ut === '*' ? 'selected' : ''}>Todas las UT</option>${uts.map((u) => `<option ${u === ut ? 'selected' : ''}>${esc(u)}</option>`).join('')}`;
     let html = `<select class="sel-ut" aria-label="Unidad de trabajo">${opciones}</select>`;
     for (const codigo of mods) {
       const m = modulo(codigo);
-      const lista = m.ce.filter((c) => filtro(c) && ((ut && c.ut === ut) || elegidos.some((x) => x.modulo === codigo && x.codigo === c.codigo)));
+      const lista = m.ce.filter((c) => filtro(c) && ((ut && (ut === '*' || c.ut === ut)) || elegidos.some((x) => x.modulo === codigo && x.codigo === c.codigo)));
       if (!lista.length) continue;
       html += `<div class="ces-modulo">${mods.length > 1 ? `<div class="sub">${esc(etiqueta(codigo))}</div>` : ''}${lista.map((c) => {
         const on = elegidos.some((x) => x.modulo === codigo && x.codigo === c.codigo);
@@ -331,18 +331,31 @@ export function vistaCalificacion(id) {
 
   marco(c.titulo || N.INSTRUMENTOS[c.instrumento], `
     <form id="f-cal" class="formulario" autocomplete="off">
-      <label class="campo"><span>Título</span><input type="text" name="titulo" value="${esc(c.titulo)}" placeholder="Ej.: Informe de vacunación, Examen UT2…"></label>
+      <label class="campo"><span>Título</span><input type="text" name="titulo" value="${esc(c.titulo)}" placeholder="Ej.: Informe de vacunación, Examen práctico final…"></label>
       <div class="rejilla-2">
         <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(c.fecha)}"></label>
         <label class="campo"><span>Módulo</span><select name="modulo">${modulos().map((m) => `<option value="${esc(m.codigo)}" ${m.codigo === c.modulo ? 'selected' : ''}>${esc(etiqueta(m.codigo))} · ${esc(grupo(m.grupo)?.nombre || '')}</option>`).join('')}</select></label>
       </div>
-      ${c.instrumento === 'USO' ? `<p class="mensaje info">Propuesta calculada con el uso de CIFEAFARM${c.desde ? ` del ${esc(c.desde.split('-').reverse().join('/'))} al ${esc((c.hasta || '').split('-').reverse().join('/'))}` : ''}${c.diasRef ? ` (días de referencia: ${esc(c.diasRef)})` : ''}. Ajusta a mano lo que quieras: cuenta como una nota más del CE. El comentario de cada alumno resume sus datos.</p>` : `<fieldset class="campo"><legend>Instrumento</legend>
-        <div class="opciones">${INSTR_CALIFICACION.map((i) => `<label class="opcion"><input type="radio" name="instrumento" value="${i}" ${c.instrumento === i ? 'checked' : ''}><span>${esc(N.INSTRUMENTOS[i])}</span></label>`).join('')}</div>
+      ${c.instrumento === 'USO' ? `<p class="mensaje info">Propuesta calculada con el uso de CIFEAFARM${c.desde ? ` del ${esc(c.desde.split('-').reverse().join('/'))} al ${esc((c.hasta || '').split('-').reverse().join('/'))}` : ''}${c.diasRef ? ` (días de referencia: ${esc(c.diasRef)})` : ''}. Ajusta a mano lo que quieras: cuenta como una nota más del CE. El comentario de cada alumno resume sus datos.</p>` : c.examen ? `<p class="mensaje info">Examen teórico (prueba escrita). Las notas salen de la corrección de las tablillas: <a href="#/correccion/${esc(c.examen)}">abrir la corrección</a>. Aquí puedes retocar una nota a mano.</p>` : `<fieldset class="campo"><legend>Instrumento</legend>
+        <div class="opciones">${INSTR_CALIFICACION.filter((i) => i !== 'PE' || c.instrumento === 'PE').map((i) => `<label class="opcion"><input type="radio" name="instrumento" value="${i}" ${c.instrumento === i ? 'checked' : ''}><span>${esc(N.INSTRUMENTOS[i])}</span></label>`).join('')}</div>
       </fieldset>`}
       ${c.instrumento === 'EXP' ? '<p class="mensaje info">El examen práctico final sustituye a la nota de prácticas de los CE PP marcados, solo para los alumnos que tengan nota aquí.</p>' : ''}
       <div class="campo"><span>CE que se califican</span><div id="ces" class="ces-elegir"></div></div>
       <p class="estado-guardado" id="guardado">Se guarda solo.</p>
     </form>
+    ${!c.examen && c.instrumento !== 'USO' ? `<details class="tarjeta plegable" ${c.ces.length ? '' : 'open'}>
+      <summary>Que Claude elija los CE (aunque abarque varias UT)</summary>
+      <ol class="ayuda">
+        <li>Describe el trabajo, la prueba o lo que vas a observar (o pega el enunciado). No pongas nombres de alumnos.</li>
+        <li>Copia la petición y pégala en el chat del proyecto DIACLASHOM; si tienes el enunciado en un archivo, adjúntalo.</li>
+        <li>Pega aquí lo que te devuelva Claude y pulsa «Aplicar CE». Luego puedes quitar o añadir CE a mano.</li>
+      </ol>
+      <textarea id="t-desc" rows="4" placeholder="Qué tienen que hacer, qué se entrega, qué se valora…">${esc(c.descripcion || '')}</textarea>
+      <button class="boton secundario" type="button" id="b-pedir-ce">Copiar petición para Claude</button>
+      <textarea id="t-ces" rows="3" placeholder="Pega aquí la respuesta de Claude"></textarea>
+      <button class="boton" type="button" id="b-aplicar-ce">Aplicar CE</button>
+      <div id="a-ces" class="ayuda"></div>
+    </details>` : ''}
     <div id="rejilla"></div>
     <div class="botones" style="margin-top:20px"><button class="boton peligro" type="button" id="b-borrar">Borrar esta calificación</button></div>
   `, { volver, pestana: 'notas', editable: true });
@@ -464,8 +477,70 @@ export function vistaCalificacion(id) {
     ir(volver);
   });
   window.addEventListener('hashchange', () => { if (D.obtener(c.id)) guardar.ya(); }, { once: true });
+  if ($('#b-pedir-ce')) {
+    $('#t-desc').addEventListener('input', (ev) => { c.descripcion = ev.target.value; guardar(); });
+    $('#b-pedir-ce').addEventListener('click', async () => {
+      const t = peticionCE(c);
+      try { await navigator.clipboard.writeText(t); $('#a-ces').textContent = 'Copiado. Pégalo en el chat del proyecto DIACLASHOM.'; } catch {
+        $('#a-ces').innerHTML = `Copia este texto:<textarea class="peticion" readonly rows="8">${esc(t)}</textarea>`;
+      }
+    });
+    $('#b-aplicar-ce').addEventListener('click', () => {
+      let r;
+      try { r = leerCE($('#t-ces').value, c); } catch (err) { $('#a-ces').innerHTML = `<span class="vencido">${esc(err.message)}</span>`; return; }
+      if (Object.values(c.filas).some((fl) => Object.keys(fl.notas || {}).some((x) => !r.ces.includes(x))) && !confirm('Hay notas puestas en CE que Claude no ha elegido; esas notas dejarán de contar. ¿Seguir?')) return;
+      elegidos.length = 0;
+      r.ces.forEach((codigo) => elegidos.push({ modulo: c.modulo, codigo }));
+      c.ces = [...r.ces];
+      pintarSelector();
+      pintarRejilla();
+      guardar.ya();
+      $('#a-ces').innerHTML = `Aplicados: <strong>${r.ces.map(esc).join(', ')}</strong>.${r.fuera.length ? ` Descartados (no son CE de ${esc(N.INSTRUMENTOS[c.instrumento])} de este módulo): ${r.fuera.map(esc).join(', ')}.` : ''}${r.motivos.length ? `<ul>${r.motivos.map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join('')}</ul>` : ''}`;
+    });
+  }
   pintarSelector();
   pintarRejilla();
+}
+
+// CE que cuentan con este instrumento (el examen práctico final califica CE de práctica, PP).
+function cesPosibles(c) {
+  const m = modulo(c.modulo);
+  return m.ce.filter((x) => x.instrumento === instrCE(c.instrumento));
+}
+
+export function peticionCE(c) {
+  const m = modulo(c.modulo);
+  return [
+    `DIACLASHOM · CE de una calificación (${c.id})`,
+    `Módulo: ${etiqueta(m.codigo)} ${m.nombre} · Instrumento: ${N.INSTRUMENTOS[c.instrumento]} · Fecha: ${c.fecha || 'sin fecha'}${c.titulo ? ` · Título: ${c.titulo}` : ''}`,
+    '',
+    'Descripción (de Luis):',
+    c.descripcion?.trim() || '(sin descripción: mira el enunciado que te adjunto)',
+    '',
+    `CE del módulo que se califican con este instrumento (código, RA, UT, evaluación: texto). Solo estos cuentan en la nota:`,
+    ...cesPosibles(c).map((x) => `- ${x.codigo} (${x.ra}, ${x.ut}, ${x.ev}.ª ev.): ${x.texto}`),
+    '',
+    'Valora qué CE evalúa de verdad este trabajo, sean de una o de varias UT. Elige los de la evaluación en la que se hace (por la fecha), salvo que el trabajo evalúe claramente uno de otra.',
+    'No elijas un CE solo porque el tema se parezca: tiene que poder calificarse con lo que el alumno hace o entrega. Si con la descripción no está claro, pregúntame antes de elegir.',
+    'En el chat explícame en una línea por qué cada CE. Y devuélveme este bloque JSON para pegarlo en la app:',
+    `{"diaclashom":"ces","calificacion":"${c.id}","ces":["1.b","2.f"],"motivos":{"1.b":"por qué"}}`,
+  ].join('\n');
+}
+
+export function leerCE(texto, c) {
+  const t = String(texto || '');
+  const i = t.indexOf('{');
+  const j = t.lastIndexOf('}');
+  if (i < 0 || j < i) throw new Error('No encuentro el bloque JSON con los CE.');
+  let d;
+  try { d = JSON.parse(t.slice(i, j + 1)); } catch { throw new Error('El JSON de los CE no es válido.'); }
+  if (!Array.isArray(d.ces)) throw new Error('El JSON no trae la lista «ces».');
+  const validos = new Set(cesPosibles(c).map((x) => x.codigo));
+  const pedidos = [...new Set(d.ces.map((x) => String(x).trim()))];
+  const ces = pedidos.filter((x) => validos.has(x));
+  if (!ces.length) throw new Error(`Ninguno de los CE devueltos (${pedidos.join(', ') || 'ninguno'}) es de ${N.INSTRUMENTOS[c.instrumento]} en este módulo.`);
+  const motivos = Object.entries(d.motivos || {}).filter(([k]) => ces.includes(k)).map(([k, v]) => [k, String(v)]);
+  return { ces, fuera: pedidos.filter((x) => !validos.has(x)), motivos };
 }
 
 // ---------- Libreta ----------
@@ -652,16 +727,19 @@ export function vistaNotas() {
     <div class="segmento">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<button type="button" data-ev="${n}" class="${n === evNotas ? 'activo' : ''}">${evTexto(n)}</button>`).join('')}</div>
     <p class="ayuda">${esc(etiqueta(m.codigo))} · ${esc(m.nombre)} · ${esc(grupo(m.grupo)?.nombre || '')} · RA de esta evaluación: ${m.ra.filter((r) => r.ev === evNotas).map((r) => esc(r.codigo)).join(', ')}</p>
     <div class="botones dos">
-      <a class="boton" href="#/evaluacion/${esc(m.codigo)}?ev=${evNotas}">Notas por apartados de la ${evTexto(evNotas)}</a>
+      <a class="boton" href="#/evaluacion/${esc(m.codigo)}?ev=${evNotas}">Cálculo por CE y RA o por apartados (${evTexto(evNotas)})</a>
     </div>
     ${(() => {
       const exs = D.porTipo('examen').filter((x) => x.modulo === m.codigo && !x.modeloDe && (Number(x.ev) === evNotas || x.clase === 'final' || x.clase === 'extraordinaria'));
       const fam = (x) => D.porTipo('examen').filter((y) => y.id === x.id || y.modeloDe === x.id).map((y) => y.modelo || 'A').sort().join(', ');
       const hechas = (x) => Object.values(D.porTipo('correccion').find((c) => c.examen === x.id)?.filas || {}).filter((f) => f.respuestas).length;
-      return `<h2>Exámenes de la ${evTexto(evNotas)}</h2>${exs.length ? `<ul class="lista">${exs.map((x) => `<li><a class="crece" href="#/correccion/${esc(x.id)}">${esc(x.titulo || 'Examen')}<span class="sub">${x.clase === 'final' || x.clase === 'extraordinaria' ? 'Final · ' : x.clase === 'recuperacion' ? 'Recuperación · ' : ''}modelos ${esc(fam(x))} · ${(x.preguntas || []).length} preguntas · ${hechas(x)} tablillas corregidas</span></a><a class="enlace" href="#/correccion/${esc(x.id)}">Corregir</a></li>`).join('')}</ul>` : '<p class="vacio">No hay exámenes de esta evaluación. Créalos en Más → Exámenes.</p>'}`;
+      return `<h2>Examen teórico de la ${evTexto(evNotas)}</h2>
+        <p class="ayuda">Prueba escrita: cuenta en el apartado «Examen teórico» (${Math.round(N.PARTES[0].peso * 100)} %) y en los CE de prueba escrita. El examen práctico final va aparte, en «Calificar trabajo, OD o examen práctico».</p>
+        ${exs.length ? exs.map((x) => `<div class="tarjeta examen-teorico"><strong>${esc(x.titulo || 'Examen')}</strong><span class="sub">${x.clase === 'final' || x.clase === 'extraordinaria' ? 'Final · ' : x.clase === 'recuperacion' ? 'Recuperación · ' : ''}modelos ${esc(fam(x))} · ${(x.preguntas || []).length} preguntas · ${hechas(x)} tablillas corregidas</span>
+          <div class="botones dos"><a class="boton secundario" href="#/examen/${esc(x.id)}">Ver el examen</a><a class="boton" href="#/correccion/${esc(x.id)}">Corregir tablillas y notas</a></div></div>`).join('') : '<p class="vacio">No hay examen teórico de esta evaluación. Créalo en Más → Exámenes.</p>'}`;
     })()}
     <div class="botones dos">
-      <button class="boton" type="button" id="b-cal">Calificar trabajo, prueba u OD</button>
+      <button class="boton" type="button" id="b-cal">Calificar trabajo, OD o examen práctico</button>
       <button class="boton secundario" type="button" id="b-lib">Libreta de la ${evTexto(evNotas)}</button>
       <button class="boton secundario" type="button" id="b-faltas">Faltas de la ${evTexto(evNotas)}</button>
       <a class="boton secundario" href="#/final/${esc(m.codigo)}">Nota final y recuperaciones</a>
@@ -679,7 +757,7 @@ export function vistaNotas() {
         <td>${e.ajuste ? (e.ajuste > 0 ? '+' : '') + fmt(e.ajuste, 1) : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    <p class="ayuda">Al boletín de esta evaluación va el ${modelo === 'apartados' ? 'cálculo por apartados' : 'cálculo por CE y RA'}; se cambia en «Notas por apartados». * Provisional: faltan CE por calificar (o algún apartado). NE: ha superado el límite de faltas (${num(N.limiteFaltas(m))} h) o no ha entregado la libreta. Toca un alumno para ver el detalle y poner el ajuste de actitud.</p>
+    <p class="ayuda">Al boletín de esta evaluación va el ${modelo === 'apartados' ? 'cálculo por apartados' : 'cálculo por CE y RA'}; se cambia en «Cálculo por CE y RA o por apartados». * Provisional: faltan CE por calificar (o algún apartado). NE: ha superado el límite de faltas (${num(N.limiteFaltas(m))} h) o no ha entregado la libreta. Toca un alumno para ver el detalle y poner el ajuste de actitud.</p>
     <h2>Calificaciones de esta evaluación</h2>
     <div class="tarjeta">${evaluables.length ? `<ul class="lista">${evaluables.map((x) => `<li><a href="${esc(x.href)}"><span class="crece">${esc(fechaCorta(x.fecha))} · ${esc(x.titulo)}<span class="sub">${esc(x.sub)}</span></span></a></li>`).join('')}</ul>` : '<p class="vacio">Todavía ninguna. Las prácticas se califican desde cada sesión.</p>'}</div>
   `, { pestana: 'notas' });
