@@ -4,6 +4,7 @@
 import * as D from './datos.js';
 import * as N from './notas.js';
 import { revisionesAlumno } from './calificar.js';
+import { repararCalificaciones } from './correccion.js';
 import { esc, num, fechaCorta, modulo, modulos, alumnosDe, alumno, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML } from './util.js';
 
 let marco = null;
@@ -46,7 +47,13 @@ const claseBajo = (v) => (v !== null && v !== undefined && v < 5 ? 'bajo' : '');
 
 // ---------- Pantalla de la evaluación ----------
 
+let reparadas = false;
 export function vistaEvaluacion(codigoModulo, q) {
+  if (!reparadas && D.porTipo('calificacion').some((x) => x.examen && (x.instrumento !== 'PE' || !x.notaUnica || !(x.ces || []).length))) {
+    reparadas = true;
+    repararCalificaciones().then(() => vistaEvaluacion(codigoModulo, q));
+    return;
+  }
   const mods = modulos();
   const m = modulo(codigoModulo) || mods[0];
   let ev = Number(q.ev || 1);

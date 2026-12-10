@@ -541,7 +541,8 @@ export function notaFinal(mod, clave, ctx) {
 export function contexto(porTipo, listas) {
   return {
     practicas: porTipo('practica'),
-    calificaciones: porTipo('calificacion'),
+    // La calificación de un examen de la app es siempre el examen teórico (prueba escrita), aunque se cambiara el instrumento a mano.
+    calificaciones: porTipo('calificacion').map((c) => (c.examen && c.instrumento !== 'PE' ? { ...c, instrumento: 'PE', notaUnica: true } : c)),
     libretas: porTipo('libreta'),
     ajustes: porTipo('ajuste'),
     faltas: porTipo('faltas'),

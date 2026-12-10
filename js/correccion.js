@@ -71,10 +71,33 @@ export function textoPeticion(fam) {
   ].join('\n');
 }
 
+// Deja como examen teórico la calificación de un examen: prueba escrita, nota única, con sus CE de prueba escrita
+// y esa nota en cada CE. Repara las que se cambiaron de instrumento a mano (y por eso perdieron sus CE).
+export async function repararCalificaciones() {
+  for (const c of D.porTipo('calificacion')) {
+    if (!c.examen) continue;
+    const ex = D.obtener(c.examen);
+    const m = modulo(c.modulo);
+    if (!ex || !m) continue;
+    const raizEx = ex.modeloDe ? D.obtener(ex.modeloDe) || ex : ex;
+    const cesBien = (c.ces || []).length && (c.ces || []).every((x) => m.ce.find((y) => y.codigo === x)?.instrumento === 'PE');
+    if (c.instrumento === 'PE' && c.notaUnica && cesBien) continue;
+    c.instrumento = 'PE';
+    c.notaUnica = true;
+    if (!cesBien) c.ces = X.cobertura(m, raizEx).cesNota.map((x) => x.codigo);
+    for (const fl of Object.values(c.filas || {})) {
+      const v = Number(fl.examen);
+      if (fl.examen === undefined || fl.examen === null || fl.examen === '' || Number.isNaN(v)) continue;
+      fl.notas = Object.fromEntries(c.ces.map((x) => [x, v]));
+    }
+    await D.guardar(c);
+  }
+}
+
 async function asegurarCalificacion(fam) {
   const ids = new Set(fam.map((e) => e.id));
   let c = D.porTipo('calificacion').find((x) => x.examen && ids.has(x.examen));
-  if (c) return c;
+  if (c) { if (c.instrumento !== 'PE' || !c.notaUnica || !(c.ces || []).length) await repararCalificaciones(); return c; }
   const ex = fam[0];
   const m = modulo(ex.modulo);
   const ces = X.cobertura(m, ex).cesNota.map((x) => x.codigo);

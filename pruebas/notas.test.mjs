@@ -268,4 +268,12 @@ if (pp76) {
   ok('diagnóstico: examen sin tablillas', N.diagnosticoExamenes(m79,1,c).some(d=>d.motivo.includes('tablillas')), true);
 }
 
+// Calificación de un examen cambiada a mano a «Examen práctico final»: sigue siendo examen teórico
+{
+  const datos = { calificacion: [{id:'w1',instrumento:'EXP',modulo:'1279',ces:[pp1],examen:'ex1',filas:{[A]:{examen:6.59,notas:{[pp1]:6.59}}}}], examen: base().examenes };
+  const c = { ...N.contexto((t) => datos[t] || []), apartadosLibreta };
+  ok('calificación de examen como EXP: cuenta como examen teórico', N.notaApartados(m79,1,A,c).partes.find(p=>p.id==='examen').valor, 6.59);
+  ok('…y no sustituye a las prácticas del CE PP', N.notaCE(m79, m79.ce.find(x=>x.codigo===pp1), A, c).estado !== 'Examen práctico', true);
+}
+
 console.log(fallos? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');
