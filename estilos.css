@@ -684,3 +684,21 @@ table.hoja-impresa > thead > tr > td, table.hoja-impresa > tfoot > tr > td, tabl
 .casilla.mal { background: #fbe3e1; border-color: #d98a84; }
 .casilla.blanco { background: #f0f0ee; }
 .casilla.dudosa { background: #fff1b8; border-color: #e0b400; border-width: 2.5px; }
+/* Documentos: Cajón desastre, material de clase y programaciones (v0.22) */
+.lista-docs { list-style: none; padding: 0; margin: 0 0 12px; }
+.lista-docs li.doc { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.lista-docs li.doc a.crece { flex: 1; text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.lista-docs .acciones-doc { display: flex; flex-direction: column; gap: 4px; }
+.lista-docs li.enlazar { padding: 0 0 10px; border-bottom: 1px solid var(--borde); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .9rem; }
+.lista-docs li.enlazar select { max-width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.chips a.chip { text-decoration: none; padding: 6px 12px; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie); color: var(--texto); font-size: .9rem; }
+.chips a.chip.activo { background: var(--acento); color: var(--texto-acento); border-color: var(--acento); }
+.buscador input { width: 100%; }
+.lista-resultados { list-style: none; padding: 0; margin: 0 0 12px; }
+.lista-resultados li a { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--borde); text-decoration: none; color: inherit; }
+.fragmento { font-size: .88rem; color: var(--texto-suave); line-height: 1.4; }
+mark { background: #ffe680; color: inherit; border-radius: 2px; padding: 0 1px; }
+.texto-doc { white-space: pre-wrap; font-size: .92rem; line-height: 1.5; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 12px; max-height: 70vh; overflow: auto; overflow-wrap: anywhere; }
+.material-clase .campo-check { margin: 4px 0; }
+.lista-resultados li a, .lista-docs strong { overflow-wrap: anywhere; min-width: 0; }

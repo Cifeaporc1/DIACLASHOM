@@ -84,3 +84,18 @@ export async function comprobarVerificador(llave, verificador) {
     return false;
   }
 }
+
+// Archivos (PDF, fotos, Word): se cifran los bytes tal cual, con el id del documento como dato autenticado.
+export async function cifrarBytes(llave, bytes, id) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`archivo:${id}`) }, llave, bytes);
+  const out = new Uint8Array(12 + ct.byteLength);
+  out.set(iv, 0);
+  out.set(new Uint8Array(ct), 12);
+  return out;
+}
+
+export async function descifrarBytes(llave, cifrado, id) {
+  const b = cifrado instanceof Uint8Array ? cifrado : new Uint8Array(cifrado);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12), additionalData: enc.encode(`archivo:${id}`) }, llave, b.subarray(12)));
+}

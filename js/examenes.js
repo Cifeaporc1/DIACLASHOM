@@ -3,6 +3,7 @@ import * as D from './datos.js';
 import * as X from './examen-nucleo.js';
 import { word, htmlImprimir, tituloPorDefecto } from './examen-doc.js';
 import { extraerTexto } from './material.js';
+import * as Docs from './documentos.js';
 import { esc, modulo, modulos, grupo, etiqueta, hoyISO, fechaCorta, ir, diferido, primeraLinea } from './util.js';
 
 let marco = null;
@@ -306,9 +307,16 @@ export function vistaExamen(id, q = {}) {
     <h2>1 · Material y preguntas</h2>
     <div class="tarjeta formulario">
       <div class="campo"><span>Material de clase (Word .docx o PDF)</span>
-        ${(ex.material || []).length ? `<ul class="lista material">${ex.material.map((a, k) => `<li><span class="crece">${esc(a.nombre)}<span class="sub">${a.paginas ? `${a.paginas} págs. · ` : ''}${Math.round(a.caracteres / 1000)} mil caracteres</span></span><button type="button" class="enlace" data-quitar-mat="${k}">Quitar</button></li>`).join('')}</ul>` : '<p class="ayuda" style="margin:0 0 6px">Añade los temas que entran. La app saca el texto aquí mismo y lo mete en la petición; los archivos no se suben a ningún sitio.</p>'}
+        ${(ex.material || []).length ? `<ul class="lista material">${ex.material.map((a, k) => `<li><span class="crece">${esc(a.nombre)}<span class="sub">${a.paginas ? `${a.paginas} págs. · ` : ''}${Math.round(a.caracteres / 1000)} mil caracteres</span></span><button type="button" class="enlace" data-quitar-mat="${k}">Quitar</button></li>`).join('')}</ul>` : '<p class="ayuda" style="margin:0 0 6px">Elige los temas que entran del material de clase o añade archivos. La app saca el texto aquí mismo y lo mete en la petición.</p>'}
+        ${(() => {
+          const disp = Docs.documentos('material').filter((d) => d.modulo === ex.modulo).sort((a, b) => (Number(a.ev) === Number(ex.ev) ? 0 : 1) - (Number(b.ev) === Number(ex.ev) ? 0 : 1) || (Number(a.ev) || 0) - (Number(b.ev) || 0));
+          const usados = new Set((ex.material || []).map((a) => a.doc).filter(Boolean));
+          return `<details class="material-clase" ${disp.length && !usados.size ? 'open' : ''}><summary>Del material de clase de ${esc(etiqueta(ex.modulo))} (${disp.length})</summary>
+            ${disp.length ? disp.map((d) => `<label class="campo-check"><input type="checkbox" data-doc-mat="${esc(d.id)}" ${usados.has(d.id) ? 'checked' : ''}> ${esc(d.nombre)} <span class="sub">${d.ev ? `${d.ev}.ª ev.` : ''}${d.texto ? '' : ' · sin texto'}</span></label>`).join('') : '<p class="ayuda" style="margin:4px 0">Todavía no hay material guardado de este módulo.</p>'}
+            <p class="ayuda" style="margin:4px 0"><a class="enlace" href="#/material/${esc(ex.modulo)}?ev=${esc(ex.ev || 1)}">Ir al material de clase</a></p></details>`;
+        })()}
         <label class="boton secundario archivo">Añadir archivos<input type="file" id="i-material" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden></label>
-        <p class="ayuda" id="a-material" style="margin:6px 0 0"></p>
+        <p class="ayuda" id="a-material" style="margin:6px 0 0">Los archivos que añadas aquí se guardan también, cifrados, en el material de clase de ${esc(etiqueta(ex.modulo))}${ex.ev ? ` (${esc(ex.ev)}.ª ev.)` : ''}.</p>
       </div>
       <div class="rejilla-2">
         <label class="campo"><span>Nº de tipo test</span><input type="number" min="0" max="120" data-pedido="test" value="${esc(ex.pedido.test ?? 20)}"></label>
@@ -463,15 +471,28 @@ export function vistaExamen(id, q = {}) {
     for (const [k, f] of archivos.entries()) {
       av.textContent = `Leyendo ${f.name} (${k + 1} de ${archivos.length})…`;
       try {
-        const r = await extraerTexto(f);
-        ex.material = ex.material.filter((a) => a.nombre !== r.nombre);
-        ex.material.push(r);
+        await extraerTexto(f); // comprueba que tiene texto suficiente para la petición
+        const { creados } = await Docs.añadirArchivos([f], { carpeta: 'material', modulo: ex.modulo, ev: Number(ex.ev) || 1 });
+        await guardar.ya();
+        await Docs.enlazar(creados[0], ex);
       } catch (err) { fallos.push(err.message); }
     }
     repintar();
     if (fallos.length) $('#a-material').innerHTML = `<span class="vencido">${fallos.map(esc).join('<br>')}</span>`;
   });
-  $$('[data-quitar-mat]').forEach((b) => b.addEventListener('click', () => { ex.material.splice(Number(b.dataset.quitarMat), 1); repintar(); }));
+  $$('[data-doc-mat]').forEach((c) => c.addEventListener('change', async () => {
+    const d = D.obtener(c.dataset.docMat);
+    if (c.checked && !d.texto && !confirm('Este archivo no tiene texto (foto o PDF escaneado): no entrará en la petición, tendrás que adjuntarlo en el chat. ¿Marcarlo igualmente?')) { c.checked = false; return; }
+    await guardar.ya();
+    if (c.checked) await Docs.enlazar(d, ex); else await Docs.desenlazar(d, ex);
+    repintar();
+  }));
+  $$('[data-quitar-mat]').forEach((b) => b.addEventListener('click', async () => {
+    const [a] = ex.material.splice(Number(b.dataset.quitarMat), 1);
+    const d = a?.doc && D.obtener(a.doc);
+    if (d) { d.examenes = (d.examenes || []).filter((x) => x !== ex.id); await D.guardar(d); }
+    repintar();
+  }));
 
   // Importar
   $('#i-importar').addEventListener('change', async (e) => {

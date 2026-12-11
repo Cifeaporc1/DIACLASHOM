@@ -75,6 +75,27 @@ export async function bajar(desde, limite = 500) {
   return data;
 }
 
+// Archivos cifrados en Supabase Storage (cubo «archivos», carpeta = id del usuario).
+const CUBO = 'archivos';
+async function rutaArchivo(id) {
+  const u = await usuarioActual();
+  if (!u) throw new Error('No hay sesión iniciada.');
+  return `${u.id}/${id}`;
+}
+export async function subirArchivo(id, bytes) {
+  const { error } = await sb().storage.from(CUBO).upload(await rutaArchivo(id), new Blob([bytes], { type: 'application/octet-stream' }), { upsert: true, contentType: 'application/octet-stream' });
+  if (error) throw fallo(error, 'Subida del archivo');
+}
+export async function bajarArchivo(id) {
+  const { data, error } = await sb().storage.from(CUBO).download(await rutaArchivo(id));
+  if (error) throw fallo(error, 'Descarga del archivo');
+  return new Uint8Array(await data.arrayBuffer());
+}
+export async function borrarArchivoNube(id) {
+  const { error } = await sb().storage.from(CUBO).remove([await rutaArchivo(id)]);
+  if (error) throw fallo(error, 'Borrado del archivo');
+}
+
 // Calendario de Google (solo lectura) a través de la función «calendario» del propio Supabase.
 export async function leerCalendario(url) {
   const { data, error } = await sb().functions.invoke('calendario', { body: { url } });

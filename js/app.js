@@ -14,6 +14,7 @@ import * as Apartados from './apartados.js';
 import * as Correccion from './correccion.js';
 import * as Exportar from './exportar.js';
 import * as Cifeafarm from './cifeafarm.js';
+import * as Documentos from './documentos.js';
 
 const raiz = document.getElementById('app');
 let pantallaEditable = false;
@@ -231,6 +232,7 @@ function vistaAlumnos() {
 async function vistaAjustes() {
   const s = D.infoSync();
   const pend = await D.pendientes();
+  const archivosPend = await D.archivosSinSubir();
   const correo = await D.correoGuardado();
   const curso = D.uno('curso');
   marco('Más', `
@@ -246,6 +248,9 @@ async function vistaAjustes() {
     <a class="tarjeta" href="#/cifeafarm"><div class="titulo">Uso de CIFEAFARM</div><div class="sub">${D.uno('cifeafarm') ? 'Conectado · traer el uso de cada alumno y proponer la nota del CE de registros' : 'Conectar con la app de las granjas para proponer la nota del CE de registros'}</div></a>
     <h2>Evaluación</h2>
     <a class="tarjeta" href="#/examenes"><div class="titulo">Exámenes</div><div class="sub">${D.porTipo('examen').length ? `${D.porTipo('examen').length} examen${D.porTipo('examen').length > 1 ? 'es' : ''} · ` : ''}preguntas test y de desarrollo, tablilla, informe de RA y CE, Word y PDF</div></a>
+    <h2>Documentos</h2>
+    <a class="tarjeta" href="#/cajon"><div class="titulo">Cajón desastre</div><div class="sub">${(() => { const n = D.porTipo('documento').filter((d) => d.carpeta === 'cajon').length; return n ? `${n} papel${n === 1 ? '' : 'es'} · ` : ''; })()}firmas, listados, autorizaciones y todo lo que entregas o recoges</div></a>
+    <a class="tarjeta" href="#/material"><div class="titulo">Material de clase</div><div class="sub">Por módulo y evaluación, según lo vas dando; se enlaza con el examen</div></a>
     <h2>Organización</h2>
     <a class="tarjeta" href="#/mes"><div class="titulo">Calendario y horarios</div><div class="sub">Calendario escolar, Google Calendar, tu horario y el de 1.º y 2.º GASA</div></a>
     <a class="tarjeta" href="#/semana"><div class="titulo">Semana</div><div class="sub">Tus clases y los eventos de Google Calendar</div></a>
@@ -253,12 +258,14 @@ async function vistaAjustes() {
     <a class="tarjeta" href="#/reuniones"><div class="titulo">Reuniones y tareas</div><div class="sub">Departamento, claustros, equipos docentes y lo que te toca hacer</div></a>
     <h2>Programación</h2>
     <a class="tarjeta" href="#/modulos"><div class="titulo">Módulos, RA y CE</div><div class="sub">Pesos, instrumentos, unidades de trabajo y límites de faltas</div></a>
+    <a class="tarjeta" href="#/programaciones"><div class="titulo">Programaciones completas</div><div class="sub">El documento de cada módulo, para consultarlo y buscar en él</div></a>
     <h2>Sincronización</h2>
     <div class="tarjeta">
       ${s.aviso ? `<div class="mensaje aviso">${esc(s.aviso)}</div>` : ''}
       <dl class="datos">
         <dt>Cuenta</dt><dd>${esc(correo)}</dd>
         <dt>Cambios sin subir</dt><dd>${pend}</dd>
+        ${archivosPend ? `<dt>Archivos de documentos sin subir</dt><dd>${archivosPend}</dd>` : ''}
         <dt>Última sincronización</dt><dd>${s.ultimaSync ? esc(s.ultimaSync.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })) : '—'}</dd>
         ${s.ilegibles ? `<dt>Registros que no se han podido descifrar</dt><dd>${s.ilegibles}</dd>` : ''}
       </dl>
@@ -354,6 +361,10 @@ async function pintar() {
       case 'horarios': return Curso.vistaHorarios(q);
       case 'calendario': return Agenda.vistaCalendario();
       case 'cifeafarm': return await Cifeafarm.vistaCifeafarm();
+      case 'cajon': return await Documentos.vistaCajon(q);
+      case 'material': return await Documentos.vistaMaterial(param, q);
+      case 'programaciones': return await Documentos.vistaProgramaciones();
+      case 'documento': return await Documentos.vistaDocumento(param, q);
       case 'ajustes': return await vistaAjustes();
       default: return Diario.vistaHoy();
     }
@@ -412,4 +423,5 @@ Curso.configurar({ marco, pintar: () => pintar() });
 Grupos.configurar({ marco });
 Examenes.configurar({ marco });
 Cifeafarm.configurar({ marco });
+Documentos.configurar({ marco });
 pintar();

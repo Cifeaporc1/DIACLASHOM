@@ -222,14 +222,69 @@ export async function sincronizar() {
       await A.guardarMeta('cursor', cursor);
       if (lote.length < 500) break;
     }
+    // 3. Subir los archivos (documentos) que se añadieron sin conexión.
+    await subirArchivosPendientes();
     estado.ultimaSync = new Date();
-    estado.aviso = null;
+    estado.aviso = estado.avisoArchivos || null;
   } catch (e) {
     estado.aviso = e.message;
   } finally {
     estado.sincronizando = false;
     avisar();
   }
+}
+
+// ---------- Archivos de los documentos (PDF, fotos, Word), cifrados ----------
+// Se cifran aquí, se guardan en este aparato y se suben al cubo «archivos» de Supabase.
+// Si no hay conexión o falta preparar el cubo, se quedan pendientes y se suben en la siguiente sincronización.
+
+export async function guardarArchivo(id, bytes) {
+  if (!estado.llave) throw new Error('La app está bloqueada.');
+  const cifrado = await C.cifrarBytes(estado.llave, bytes, id);
+  await A.guardarArchivo({ id, bytes: cifrado, pendiente: true });
+  return subirArchivo(id);
+}
+
+async function subirArchivo(id) {
+  const f = await A.leerArchivo(id);
+  if (!f?.pendiente) return true;
+  if (!navigator.onLine) return false;
+  try {
+    await N.subirArchivo(id, f.bytes);
+    await A.guardarArchivo({ ...f, pendiente: false });
+    estado.avisoArchivos = null;
+    return true;
+  } catch (e) {
+    estado.avisoArchivos = /bucket|not found|row-level|policy|403|400/i.test(e.message)
+      ? 'Los archivos de los documentos no se pueden subir todavía: falta ejecutar en Supabase el archivo supabase/archivos.sql (ver README). Mientras, se quedan guardados en este aparato.'
+      : `Archivos pendientes de subir: ${e.message}`;
+    return false;
+  }
+}
+
+export async function subirArchivosPendientes() {
+  for (const f of await A.archivosPendientes()) if (!(await subirArchivo(f.id))) break;
+}
+
+export async function archivosSinSubir() {
+  return (await A.archivosPendientes()).length;
+}
+
+export async function leerArchivo(id) {
+  if (!estado.llave) throw new Error('La app está bloqueada.');
+  let f = await A.leerArchivo(id);
+  if (!f) {
+    if (!navigator.onLine) throw new Error('El archivo no está en este aparato y no hay conexión para traerlo.');
+    const bytes = await N.bajarArchivo(id);
+    f = { id, bytes, pendiente: false };
+    await A.guardarArchivo(f);
+  }
+  return C.descifrarBytes(estado.llave, f.bytes, id);
+}
+
+export async function borrarArchivo(id) {
+  await A.borrarArchivo(id);
+  try { await N.borrarArchivoNube(id); } catch { /* sin conexión o ya borrado: queda huérfano cifrado */ }
 }
 
 // ---------- Carga inicial de la programación ----------

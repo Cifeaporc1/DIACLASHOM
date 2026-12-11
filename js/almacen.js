@@ -1,9 +1,10 @@
 // Almacén local en IndexedDB. Guarda los registros tal como van a la nube: cifrados.
 //  - registros: { id, datos (cifrado), borrado, seq, sucio }
 //  - meta: { k, v } con correo, sal, iteraciones, verificador y cursor de sincronización
+//  - archivos: { id, bytes (cifrados), pendiente } copia local de los documentos (PDF, fotos, Word)
 
 const NOMBRE = 'diaclashom';
-const VERSION = 1;
+const VERSION = 2;
 let dbPromesa = null;
 
 function abrir() {
@@ -14,6 +15,7 @@ function abrir() {
         const db = pet.result;
         if (!db.objectStoreNames.contains('registros')) db.createObjectStore('registros', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'k' });
+        if (!db.objectStoreNames.contains('archivos')) db.createObjectStore('archivos', { keyPath: 'id' });
       };
       pet.onsuccess = () => resolver(pet.result);
       pet.onerror = () => rechazar(pet.error);
@@ -61,10 +63,25 @@ export async function guardarRegistros(filas) {
 export async function borrarTodo() {
   const db = await abrir();
   await new Promise((resolver, rechazar) => {
-    const tx = db.transaction(['registros', 'meta'], 'readwrite');
+    const tx = db.transaction(['registros', 'meta', 'archivos'], 'readwrite');
     tx.objectStore('registros').clear();
     tx.objectStore('meta').clear();
+    tx.objectStore('archivos').clear();
     tx.oncomplete = resolver;
     tx.onerror = () => rechazar(tx.error);
   });
+}
+
+// ---------- Archivos (cifrados) ----------
+export async function guardarArchivo(fila) {
+  await peticion((await tienda('archivos', 'readwrite')).put(fila));
+}
+export async function leerArchivo(id) {
+  return peticion((await tienda('archivos')).get(id));
+}
+export async function archivosPendientes() {
+  return (await peticion((await tienda('archivos')).getAll())).filter((f) => f.pendiente);
+}
+export async function borrarArchivo(id) {
+  await peticion((await tienda('archivos', 'readwrite')).delete(id));
 }
