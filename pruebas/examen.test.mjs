@@ -164,4 +164,41 @@ ok('leer importación de fuentes', X.leerImportacion('```json\n{"diaclashom":"ex
   ok('lee la clave asignada y la seguridad', [L.hojas[0].clave, L.hojas[0].seguridad], ['ALUPRIGASA3', 'media']);
 }
 
+// Revisión después del examen: anular, cambiar la respuesta o dar dos por buenas
+{
+  const Q = (correcta, ops = ['vaca', 'oveja', 'cabra', 'cerda'], enun = 'Qué especie') => ({ tipo: 'test', enunciado: enun, opciones: [...ops], correcta, ce: '1.a' });
+  const mk = () => ({ preguntas: [Q(0), Q(1), Q(2), Q(3), Q(0), Q(1)] }); // soluciones A B C D A B
+  const e = mk();
+  ok('sin revisar: 6 aciertos = 10', X.corregirHoja(e, 'ABCDAB').nota, 10);
+  ok('sin revisar: 4 bien, 2 mal', X.corregirHoja(e, 'ABCDCC').nota, Math.round((4 - 2 / 3) * 10 / 6 * 100) / 100);
+  X.revisarPregunta(e.preguntas[4], { validas: [], anulada: true, motivo: 'ambigua' }, '2026-12-12');
+  let r = X.corregirHoja(e, 'ABCDCB');
+  ok('anulada: no cuenta y N baja a 5 (5 bien de 5 = 10)', [r.nota, r.n, r.anuladas, r.fallos], [10, 5, [5], 0]);
+  r = X.corregirHoja(e, 'ABCD-C');
+  ok('anulada: 4 bien y 1 mal sobre 5', r.nota, Math.round((4 - 1 / 3) * 10 / 5 * 100) / 100);
+  ok('fórmula de la portada sobre 5', X.formulaTest(e).includes('/ 5') && X.formulaTest(e).includes('1 anulada'), true);
+  ok('plantilla con anulada', X.plantillaSoluciones(e), '1-6 ABCD*B');
+  X.revisarPregunta(e.preguntas[5], { validas: [1, 2] }, '2026-12-12');
+  ok('dos válidas: B y C cuentan como acierto', [X.corregirHoja(e, 'ABCD-B').nota, X.corregirHoja(e, 'ABCD-C').nota, X.corregirHoja(e, 'ABCD-D').nota < 10], [10, 10, true]);
+  ok('dos válidas: texto y plantilla', [X.textoRevision(e.preguntas[5]), X.plantillaSoluciones(e)], ['válidas B/C (antes B)', '1-6 ABCD*(B/C)']);
+  X.revisarPregunta(e.preguntas[0], { validas: [3] });
+  ok('cambiar la respuesta: ahora vale D y no A', [X.corregirHoja(e, 'DBCD-B').aciertos, X.corregirHoja(e, 'ABCD-B').fallos, X.textoRevision(e.preguntas[0])], [5, 1, 'correcta D (antes A)']);
+  X.revisarPregunta(e.preguntas[0], { validas: [0] });
+  ok('volver a como estaba quita la revisión', [e.preguntas[0].correcta, e.preguntas[0].revision, e.preguntas[0].validas], [0, undefined, undefined]);
+  X.revisarPregunta(e.preguntas[4], { validas: [0], anulada: false });
+  ok('quitar la anulación', [e.preguntas[4].anulada, e.preguntas[4].revision], [undefined, undefined]);
+  let err = '';
+  try { X.revisarPregunta(e.preguntas[1], { validas: [] }); } catch (x) { err = x.message; }
+  ok('sin respuestas válidas y sin anular: error', err.includes('al menos una'), true);
+  // Equivalente en el otro modelo: por uid o por parecido del texto
+  const A = { preguntas: [Q(0, ['La oxitocina', 'La prolactina', 'La progesterona', 'La FSH'], 'Qué hormona provoca la bajada de la leche'), Q(2, ['Calostro antes de 6 horas', 'Agua tibia', 'Leche maternizada a los 3 días', 'Nada'], 'Qué debe tomar el cordero recién nacido')] };
+  const B = { preguntas: [Q(1, ['Nada', 'Calostro antes de 6 horas', 'Agua templada', 'Leche maternizada a los 3 días'], '¿Qué hay que darle al cordero nada más nacer?'), Q(3, ['La progesterona', 'La FSH', 'La prolactina', 'La oxitocina'], '¿Qué hormona es la responsable de la bajada de la leche?')] };
+  const eq = X.preguntaEquivalente(A.preguntas[0], B);
+  ok('equivalente por parecido (reordenada y reformulada)', [eq.indice, eq.seguridad], [1, 'alta']);
+  ok('opciones equivalentes por su texto: A (oxitocina) → D; A+C → D+A', [X.opcionesEquivalentes(A.preguntas[0], [0], B.preguntas[1]), X.opcionesEquivalentes(A.preguntas[0], [0, 2], B.preguntas[1])], [[3], [3, 0]]);
+  A.preguntas[1].uid = 'u1'; B.preguntas[0].uid = 'u1';
+  ok('equivalente por identificador común', X.preguntaEquivalente(A.preguntas[1], B), { indice: 0, seguridad: 'id' });
+  ok('reparto de modelo conserva el identificador', X.prepararModelo(A.preguntas, () => 0.3).map((q) => q.uid).sort(), [undefined, 'u1'].sort());
+}
+
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

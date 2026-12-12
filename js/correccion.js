@@ -54,6 +54,7 @@ export function textoPeticion(fam) {
     `Módulo: ${etiqueta(m.codigo)} ${m.nombre} · ${ex.titulo || 'Examen'} · ${evTexto(ex)}`,
     'Modelos de este examen y sus soluciones:',
     ...lineas,
+    ...(fam.some((e) => (e.preguntas || []).some((q) => q.revision)) ? ['  («*» = pregunta anulada: no cuenta y N baja en 1; «(A/C)» = vale cualquiera de esas letras.)'] : []),
     '',
     'Alumnos del curso (clave: nombre):',
     ...lista,
@@ -163,6 +164,14 @@ export function vistaCorreccion(exId) {
     </table></div>
     <p class="estado-guardado" id="guardado"></p>
     <div id="avisos"></div>
+    <h2>3. Revisar preguntas</h2>
+    <details class="tarjeta plegable" id="d-revisar" ${fam.some((e) => (e.preguntas || []).some((q) => q.revision)) ? 'open' : ''}>
+      <summary>Anular una pregunta, cambiar su respuesta o dar dos por buenas</summary>
+      <p class="ayuda">Si una pregunta puede dar lugar a error o tiene más de una respuesta buena, cámbiala aquí: se aplica a la misma pregunta en todos los modelos y se recalculan todas las notas. Una pregunta anulada no cuenta para nadie y la nota se calcula sobre las demás. El % de aciertos ayuda a ver qué preguntas han fallado casi todos.</p>
+      ${fam.length > 1 ? `<div class="segmento" id="seg-rev">${fam.map((e, k) => `<a href="#" data-rev-modelo="${k}" class="${k === 0 ? 'activo' : ''}">Modelo ${esc(letraDe(e))}</a>`).join('')}</div>` : ''}
+      <div id="rev-pregunta"></div>
+      <div id="rev-lista"></div>
+    </details>
     <div class="botones dos">
       <button class="boton" type="button" id="b-excel">Descargar tabla (Excel)</button>
       <button class="boton secundario" type="button" id="b-calif">Ver las notas del examen teórico</button>
@@ -236,7 +245,8 @@ export function vistaCorreccion(exId) {
       const c = letrasR[i];
       if (c === '?') return 'dudosa';
       if (c === '-') return 'blanco';
-      return X.LETRAS.indexOf(c) === Number(test[i].correcta) ? 'bien' : 'mal';
+      if (test[i].anulada) return 'anulada';
+      return X.esValida(test[i], X.LETRAS.indexOf(c)) ? 'bien' : 'mal';
     };
     const celda = (i) => `<label class="casilla ${estado(i)}" data-i="${i}"><span>${i + 1}</span><select data-casilla="${i}" aria-label="Pregunta ${i + 1}">${['A', 'B', 'C', 'D', '-', '?'].map((l) => `<option ${l === letrasR[i] ? 'selected' : ''} value="${l}">${l === '-' ? '–' : l}</option>`).join('')}</select></label>`;
     caja.innerHTML = `<div class="tarjeta revision-hoja">
@@ -338,7 +348,7 @@ export function vistaCorreccion(exId) {
         'Preguntas acertadas': r.acertadas.join(', '), 'Preguntas falladas': r.falladas.join(', '), 'Preguntas en blanco': r.blanco.join(', '),
         Dudosas: r.dudosas.join(', '),
       };
-      X.limpiarRespuestas(f.respuestas).split('').slice(0, r.n).forEach((c, i) => { fila[`P${i + 1}`] = c === '-' ? '' : c; });
+      X.limpiarRespuestas(f.respuestas).split('').slice(0, r.n + r.anuladas.length).forEach((c, i) => { fila[`P${i + 1}`] = c === '-' ? '' : c; });
       resumenFilas.push(fila);
     }
     // Por pregunta y modelo: cuántos aciertan, fallan o la dejan en blanco
@@ -349,7 +359,7 @@ export function vistaCorreccion(exId) {
       test.forEach((p, i) => {
         const n = i + 1;
         porPregunta.push({
-          Modelo: letraDe(e), Pregunta: n, Correcta: X.LETRAS[p.correcta], CE: p.ce || '',
+          Modelo: letraDe(e), Pregunta: n, Correcta: X.letrasValidas(p), Revisión: X.textoRevision(p) + (p.revision?.motivo ? ` · ${p.revision.motivo}` : ''), CE: p.ce || '',
           Aciertos: hojas.filter((h) => h.acertadas.includes(n)).length,
           Fallos: hojas.filter((h) => h.falladas.includes(n)).length,
           'En blanco': hojas.filter((h) => h.blanco.includes(n)).length,
@@ -363,6 +373,123 @@ export function vistaCorreccion(exId) {
     const nombreArchivo = `${etiqueta(m.codigo)} - ${ex.titulo || 'Examen'} - corrección.xlsx`.replace(/[\\/:*?"<>|]/g, '-');
     XLSX.writeFile(libro, nombreArchivo);
   });
+
+  // ---- 3. Revisar preguntas: anular, cambiar la respuesta o dar varias por buenas, en todos los modelos ----
+  let modRev = 0;
+  const hojasDe = (e) => Object.entries(reg?.filas || filas).filter(([, f]) => f.respuestas && (f.modelo || 'A') === letraDe(e));
+  const pintarListaRev = () => {
+    const e = fam[modRev];
+    const test = (e.preguntas || []).filter((q) => q.tipo === 'test');
+    const hojas = hojasDe(e).map(([, f]) => X.limpiarRespuestas(f.respuestas));
+    const n = hojas.length;
+    $('#rev-lista').innerHTML = `<div class="tabla-notas"><table class="tabla-rev">
+      <thead><tr><th>Nº</th><th>Correcta</th><th>Aciertos</th><th>Fallo más repetido</th></tr></thead>
+      <tbody>${test.map((q, i) => {
+        const cuenta = [0, 1, 2, 3].map((k) => hojas.filter((h) => h[i] === X.LETRAS[k]).length);
+        const bien = cuenta.reduce((t, c, k) => t + (X.esValida(q, k) ? c : 0), 0);
+        const pct = n ? Math.round((bien / n) * 100) : null;
+        const malas = cuenta.map((c, k) => (X.esValida(q, k) ? -1 : c));
+        const masK = malas.indexOf(Math.max(...malas));
+        const mas = n && malas[masK] > 0 ? `${X.LETRAS[masK]} (${malas[masK]})` : '';
+        return `<tr class="${q.revision ? 'revisada' : pct !== null && pct < 40 ? 'baja' : ''}"><td><button type="button" class="boton mini secundario" data-rev-p="${i}" aria-label="Revisar la pregunta ${i + 1}">${i + 1}</button></td><td>${q.anulada ? '<s>anulada</s>' : esc(X.letrasValidas(q))}</td><td>${pct === null ? '' : `${pct} %`}</td><td>${esc(mas)}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      <p class="ayuda">${n} hoja${n === 1 ? '' : 's'} del modelo ${esc(letraDe(e))}. Pulsa el número para revisar una pregunta. En rojo, preguntas con menos del 40 % de aciertos; en azul, las ya revisadas.</p>`;
+    $$('[data-rev-p]').forEach((b) => b.addEventListener('click', () => abrirPregunta(Number(b.dataset.revP))));
+  };
+  $$('[data-rev-modelo]').forEach((a) => a.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    modRev = Number(a.dataset.revModelo);
+    $$('[data-rev-modelo]').forEach((x) => x.classList.toggle('activo', x === a));
+    $('#rev-pregunta').innerHTML = '';
+    pintarListaRev();
+  }));
+
+  const abrirPregunta = (iTest) => {
+    const e = fam[modRev];
+    const test = (e.preguntas || []).filter((q) => q.tipo === 'test');
+    const q = test[iTest];
+    const hojas = hojasDe(e).map(([, f]) => X.limpiarRespuestas(f.respuestas));
+    const otros = fam.filter((x) => x !== e).map((x) => {
+      const tx = (x.preguntas || []).filter((y) => y.tipo === 'test');
+      const eq = X.preguntaEquivalente(q, { preguntas: tx });
+      return { x, tx, eq };
+    });
+    const opcionesHTML = (pq, validas, attr, cuenta = null) => pq.opciones.map((o, k) => `<label class="campo-check opcion-rev"><input type="checkbox" ${attr}="${k}" ${validas.includes(k) ? 'checked' : ''}> <b>${X.LETRAS[k]}</b> ${esc(o)}${cuenta ? ` <small class="sub">(${cuenta[k]} la marcaron)</small>` : ''}</label>`).join('');
+    const cuenta = [0, 1, 2, 3].map((k) => hojas.filter((h) => h[iTest] === X.LETRAS[k]).length);
+    const bloqueOtro = ({ x, tx, eq }, k) => {
+      const j = eq.indice;
+      const qq = tx[j];
+      const val = qq ? (q.anulada ? X.respuestasValidas(qq) : X.opcionesEquivalentes(q, X.respuestasValidas(q), qq)) : [];
+      return `<div class="otro-modelo" data-otro="${k}">
+        <p><strong>Modelo ${esc(letraDe(x))}:</strong> pregunta nº <select data-otro-n="${k}">${tx.map((y, i) => `<option value="${i}" ${i === j ? 'selected' : ''}>${i + 1} · ${esc(String(y.enunciado).slice(0, 60))}</option>`).join('')}</select>
+          ${eq.seguridad === 'baja' ? '<br><span class="vencido">No estoy seguro de que sea la misma pregunta: compruébalo.</span>' : eq.seguridad === 'id' ? '<small class="sub"> (la misma pregunta)</small>' : '<small class="sub"> (por el parecido del texto)</small>'}</p>
+        <div data-otro-ops="${k}">${qq ? `<p class="sub">${esc(qq.enunciado)}</p>${opcionesHTML(qq, val, `data-otro-v="${k}" data-op`)}` : ''}</div>
+      </div>`;
+    };
+    $('#rev-pregunta').innerHTML = `<div class="tarjeta revision-pregunta">
+      <div class="fila-titulo"><strong>Pregunta ${iTest + 1} · modelo ${esc(letraDe(e))}</strong><button type="button" class="boton mini secundario" id="b-cerrar-preg">Cerrar</button></div>
+      <p>${esc(q.enunciado)}</p>
+      ${q.revision ? `<p class="mensaje aviso">Revisada el ${esc(q.revision.fecha.split('-').reverse().join('/'))}: ${esc(X.textoRevision(q))}${q.revision.motivo ? `. Motivo: ${esc(q.revision.motivo)}` : ''}</p>` : ''}
+      <p class="sub">Marca la respuesta o respuestas que valen:</p>
+      ${opcionesHTML(q, q.anulada ? [] : X.respuestasValidas(q), 'data-val', cuenta)}
+      <label class="campo-check"><input type="checkbox" id="rev-anular" ${q.anulada ? 'checked' : ''}> <strong>Anular la pregunta</strong> (no cuenta para nadie; la nota se calcula sobre las demás)</label>
+      <label class="campo"><span>Motivo (sale en el Word corregido y en el Excel)</span><input type="text" id="rev-motivo" value="${esc(q.revision?.motivo || '')}" placeholder="Ej.: la C también es correcta según la UT2, apartado 3"></label>
+      ${otros.length ? `<h3>En los otros modelos</h3>${otros.map(bloqueOtro).join('')}` : ''}
+      <div class="botones dos">
+        <button class="boton" type="button" id="b-aplicar-rev">Aplicar${otros.length ? ' en todos los modelos' : ''} y recalcular notas</button>
+        ${q.revision ? '<button class="boton secundario" type="button" id="b-deshacer-rev">Dejarla como estaba</button>' : ''}
+      </div>
+      <div id="rev-resultado" class="ayuda"></div>
+    </div>`;
+    $('#rev-pregunta').scrollIntoView({ block: 'start' });
+    $('#b-cerrar-preg').addEventListener('click', () => { $('#rev-pregunta').innerHTML = ''; });
+    // Al marcar en el modelo actual, se proponen las mismas opciones (por su texto) en los otros modelos
+    const proponerOtros = () => {
+      const v = $$('[data-val]').filter((c) => c.checked).map((c) => Number(c.dataset.val));
+      otros.forEach(({ tx }, k) => {
+        const j = Number($(`[data-otro-n="${k}"]`).value);
+        const vv = X.opcionesEquivalentes(q, v, tx[j]);
+        $$(`[data-otro-v="${k}"]`).forEach((c) => { c.checked = vv.includes(Number(c.dataset.op)); });
+      });
+    };
+    $$('[data-val]').forEach((c) => c.addEventListener('change', proponerOtros));
+    otros.forEach(({ tx }, k) => $(`[data-otro-n="${k}"]`).addEventListener('change', (ev) => {
+      const qq = tx[Number(ev.target.value)];
+      const v = $$('[data-val]').filter((c) => c.checked).map((c) => Number(c.dataset.val));
+      $(`[data-otro-ops="${k}"]`).innerHTML = `<p class="sub">${esc(qq.enunciado)}</p>${opcionesHTML(qq, X.opcionesEquivalentes(q, v, qq), `data-otro-v="${k}" data-op`)}`;
+    }));
+
+    const aplicar = async (deshacer = false) => {
+      const anular = deshacer ? !!q.revision?.antes.anulada : $('#rev-anular').checked;
+      const motivo = deshacer ? '' : $('#rev-motivo').value;
+      const cambios = [{ x: e, p: q, validas: deshacer ? q.revision.antes.validas : $$('[data-val]').filter((c) => c.checked).map((c) => Number(c.dataset.val)) }];
+      otros.forEach(({ x, tx }, k) => {
+        const qq = tx[Number($(`[data-otro-n="${k}"]`).value)];
+        if (!qq) return;
+        cambios.push({ x, p: qq, validas: deshacer ? (qq.revision?.antes.validas || X.respuestasValidas(qq)) : $$(`[data-otro-v="${k}"]`).filter((c) => c.checked).map((c) => Number(c.dataset.op)), anularOtro: deshacer ? !!qq.revision?.antes.anulada : anular });
+      });
+      if (!anular && cambios.some((c) => !c.validas.length)) { $('#rev-resultado').innerHTML = '<span class="vencido">Marca al menos una respuesta válida en cada modelo, o anula la pregunta.</span>'; return; }
+      if (!deshacer && !anular && otros.length && !confirm(`Se aplicará a la pregunta ${iTest + 1} del modelo ${letraDe(e)} y a ${otros.map(({ x }, k) => `la ${Number($(`[data-otro-n="${k}"]`).value) + 1} del modelo ${letraDe(x)}`).join(' y ')}. ¿Seguir?`)) return;
+      // Notas antes
+      const r0 = await obtenerReg();
+      const antes = Object.fromEntries(Object.entries(r0.filas).filter(([, f]) => f.respuestas).map(([k, f]) => [k, corregirFila(fam, f).nota]));
+      const uid = q.uid || cambios.map((c) => c.p.uid).find(Boolean) || crypto.randomUUID();
+      try {
+        for (const c of cambios) { X.revisarPregunta(c.p, { validas: c.validas, anulada: c.anularOtro ?? anular, motivo }); c.p.uid = uid; }
+      } catch (err) { $('#rev-resultado').innerHTML = `<span class="vencido">${esc(err.message)}</span>`; return; }
+      await D.guardar([...new Set(cambios.map((c) => c.x))]);
+      await volcar();
+      $$('tbody tr[data-clave]').forEach(pintarFila);
+      const cambiadas = Object.entries(r0.filas).filter(([, f]) => f.respuestas).map(([k, f]) => [k, antes[k], corregirFila(fam, f).nota]).filter(([, a, b]) => a !== b);
+      pintarListaRev();
+      abrirPregunta(iTest);
+      $('#rev-resultado').innerHTML = `<strong>Hecho.</strong> ${cambiadas.length ? `Notas que cambian (${cambiadas.length}):<ul>${cambiadas.map(([k, a, b]) => `<li>${nombreHTML(k)}: ${fmt(a)} → <strong>${fmt(b)}</strong></li>`).join('')}</ul>` : 'No cambia ninguna nota.'} Ya están pasadas al examen teórico. Si ya tenías el Word corregido descargado, vuelve a descargarlo.`;
+    };
+    $('#b-aplicar-rev').addEventListener('click', () => aplicar(false));
+    $('#b-deshacer-rev')?.addEventListener('click', () => { if (confirm('¿Dejar la pregunta como estaba antes de revisarla, en todos los modelos?')) aplicar(true); });
+  };
+  $('#d-revisar').addEventListener('toggle', () => { if ($('#d-revisar').open && !$('#rev-lista').innerHTML) pintarListaRev(); });
+  if ($('#d-revisar').open) pintarListaRev();
 
   $('#b-calif').addEventListener('click', async () => { const c = await asegurarCalificacion(fam); ir(`#/calificacion/${c.id}`); });
   window.addEventListener('hashchange', () => { if (reg) guardar.ya(); }, { once: true });

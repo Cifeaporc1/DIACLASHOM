@@ -80,19 +80,35 @@ export function cobertura(modulo, examen) {
 
 // Puntuación: el test vale «puntosTest» repartidos a partes iguales; cada error resta 1/penaliza de pregunta.
 // Las de desarrollo se reparten «puntosDesarrollo» a partes iguales, salvo que una pregunta tenga sus propios puntos.
+// Revisión después del examen: una pregunta de test puede tener varias respuestas válidas o estar anulada.
+// Anulada = no cuenta para nadie y la nota del test se calcula sobre las demás (decisión de Luis, 12-12-2026).
+export function respuestasValidas(p) {
+  const v = Array.isArray(p.validas) && p.validas.length ? p.validas : [p.correcta];
+  return [...new Set(v.map(Number))].filter((x) => x >= 0);
+}
+export function esValida(p, indice) {
+  return indice !== null && indice !== undefined && respuestasValidas(p).includes(Number(indice));
+}
+export function letrasValidas(p) {
+  if (p.anulada) return 'anulada';
+  return respuestasValidas(p).map((i) => LETRAS[i]).join('/');
+}
+
 export function puntuacion(examen) {
   const ps = examen.preguntas || [];
   const nTest = ps.filter((p) => p.tipo === 'test').length;
+  const nAnuladas = ps.filter((p) => p.tipo === 'test' && p.anulada).length;
+  const nValen = nTest - nAnuladas;
   const des = ps.filter((p) => p.tipo === 'desarrollo');
   // Solo test: siempre sobre 10, con la fórmula (A − E/3) × 10 / N. Con desarrollo, cada parte vale lo que diga Luis.
   const puntosTest = nTest ? (des.length ? Number(examen.puntosTest ?? 6) : 10) : 0;
-  const porTest = nTest ? puntosTest / nTest : 0;
+  const porTest = nValen ? puntosTest / nValen : 0;
   const restoDes = des.length ? Number(examen.puntosDesarrollo ?? Math.max(0, 10 - puntosTest)) : 0;
   const porDefecto = des.length ? restoDes / des.length : 0;
   const puntosDes = des.map((p) => (p.puntos === undefined || p.puntos === null || p.puntos === '' ? porDefecto : Number(p.puntos)));
   const penaliza = Number(examen.penaliza ?? 3);
   return {
-    nTest, nDes: des.length, puntosTest, porTest, puntosDes,
+    nTest, nAnuladas, nValen, nDes: des.length, puntosTest, porTest, puntosDes,
     resta: penaliza ? porTest / penaliza : 0, penaliza,
     total: puntosTest + puntosDes.reduce((a, b) => a + b, 0),
   };
@@ -104,7 +120,7 @@ export function formulaTest(examen) {
   if (!pt.nTest) return '';
   const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
   const resta = pt.penaliza ? ` − E/${pt.penaliza}` : '';
-  return `Nota del test = (A${resta}) × ${num(pt.puntosTest)} / ${pt.nTest}   (A = aciertos${pt.penaliza ? ', E = errores' : ''}; en blanco no cuentan)`;
+  return `Nota del test = (A${resta}) × ${num(pt.puntosTest)} / ${pt.nValen}   (A = aciertos${pt.penaliza ? ', E = errores' : ''}; en blanco no cuentan${pt.nAnuladas ? `; ${pt.nAnuladas} anulada${pt.nAnuladas > 1 ? 's' : ''}` : ''})`;
 }
 
 // Nota de un alumno a partir de la tablilla corregida (para comprobar el reparto).
@@ -117,8 +133,8 @@ export function notaTablilla(examen, respuestas) {
   (examen.preguntas || []).forEach((p, i) => {
     const r = respuestas[i];
     if (p.tipo === 'test') {
-      if (r === null || r === undefined || r === '') return;
-      if (Number(r) === Number(p.correcta)) aciertos++; else errores++;
+      if (p.anulada || r === null || r === undefined || r === '') return;
+      if (esValida(p, r)) aciertos++; else errores++;
     } else {
       if (r === true) desarrollo += pt.puntosDes[iDes];
       else if (typeof r === 'number') desarrollo += r;
@@ -126,7 +142,7 @@ export function notaTablilla(examen, respuestas) {
     }
   });
   // Test: (A − E/penaliza) × puntos del test / nº de preguntas, como la fórmula de la portada
-  const test = pt.nTest ? (aciertos - (pt.penaliza ? errores / pt.penaliza : 0)) * pt.puntosTest / pt.nTest : 0;
+  const test = pt.nValen ? (aciertos - (pt.penaliza ? errores / pt.penaliza : 0)) * pt.puntosTest / pt.nValen : 0;
   return Math.max(0, Math.round((test + desarrollo + Number.EPSILON) * 100) / 100);
 }
 
@@ -373,12 +389,14 @@ export function corregirHoja(examen, respuestas, desarrollo = null) {
   const falladas = [];
   const blanco = [];
   const dudosas = [];
+  const anuladas = [];
   test.forEach((p, i) => {
     const c = r[i];
     const n = i + 1;
+    if (p.anulada) { anuladas.push(n); return; }
     if (c === '?') { dudosas.push(n); blanco.push(n); return; }
     if (!c || c === '-') { blanco.push(n); return; }
-    if (LETRAS.indexOf(c) === Number(p.correcta)) acertadas.push(n); else falladas.push(n);
+    if (esValida(p, LETRAS.indexOf(c))) acertadas.push(n); else falladas.push(n);
   });
   // Misma fórmula que la portada: (A − E/3) × puntos del test / N (+ desarrollo), mínimo 0
   const arr = [];
@@ -390,8 +408,8 @@ export function corregirHoja(examen, respuestas, desarrollo = null) {
   const pt = puntuacion(examen);
   if (pt.nDes && desarrollo !== null && !Number.isNaN(Number(desarrollo))) nota = Math.round(Math.min(pt.total, nota + Number(desarrollo)) * 100) / 100;
   return {
-    n: test.length, aciertos: acertadas.length, fallos: falladas.length, blancos: blanco.length,
-    acertadas, falladas, blanco, dudosas, nota,
+    n: test.length - anuladas.length, aciertos: acertadas.length, fallos: falladas.length, blancos: blanco.length,
+    acertadas, falladas, blanco, dudosas, anuladas, nota,
     sobran: Math.max(0, r.length - test.length), faltan: Math.max(0, test.length - r.length),
     desarrolloPendiente: pt.nDes > 0 && (desarrollo === null || desarrollo === undefined || desarrollo === ''),
   };
@@ -399,8 +417,57 @@ export function corregirHoja(examen, respuestas, desarrollo = null) {
 
 // Soluciones del test de un modelo, en letras y de 10 en 10: «1-10 ABCDABCDAB · 11-20 …»
 export function plantillaSoluciones(examen) {
-  const t = (examen.preguntas || []).filter((p) => p.tipo === 'test').map((p) => LETRAS[p.correcta] || '?').join('');
+  // Una letra por pregunta; anulada = «*»; varias válidas = «(A/C)».
+  const t = (examen.preguntas || []).filter((p) => p.tipo === 'test').map((p) => (p.anulada ? '*' : respuestasValidas(p).length > 1 ? `(${letrasValidas(p)})` : LETRAS[p.correcta] || '?'));
   const trozos = [];
-  for (let i = 0; i < t.length; i += 10) trozos.push(`${i + 1}-${Math.min(i + 10, t.length)} ${t.slice(i, i + 10)}`);
+  for (let i = 0; i < t.length; i += 10) trozos.push(`${i + 1}-${Math.min(i + 10, t.length)} ${t.slice(i, i + 10).join('')}`);
   return trozos.join(' · ');
+}
+
+// ---------- Revisión de preguntas después del examen (anular, cambiar o dar varias por buenas) ----------
+
+// Pregunta del otro modelo que corresponde a `p`: por su identificador común si lo tienen, si no por parecido
+// del enunciado y de la respuesta correcta (y mismo CE). Devuelve { indice, seguridad: 'id' | 'alta' | 'baja' }.
+export function preguntaEquivalente(p, destino) {
+  const ps = destino.preguntas || [];
+  if (p.uid) { const i = ps.findIndex((q) => q.uid === p.uid); if (i >= 0) return { indice: i, seguridad: 'id' }; }
+  const textoOk = (q) => (q.opciones || [])[q.correcta] || '';
+  const puntos = ps.map((q, i) => (q.tipo !== p.tipo ? { i, v: -1 } : { i, v: 0.5 * parecido(p.enunciado, q.enunciado) + 0.5 * parecido(textoOk(p), textoOk(q)) + (p.ce && p.ce === q.ce ? 0.15 : 0) })).sort((a, b) => b.v - a.v);
+  if (!puntos.length || puntos[0].v <= 0) return { indice: -1, seguridad: 'baja' };
+  const [a, b] = puntos;
+  return { indice: a.i, seguridad: a.v >= 0.6 && (!b || a.v - b.v >= 0.15) ? 'alta' : 'baja' };
+}
+
+// Opciones del otro modelo que equivalen a las opciones `indices` de `p` (por el texto de cada opción).
+export function opcionesEquivalentes(p, indices, q) {
+  const out = [];
+  for (const i of indices) {
+    const t = (p.opciones || [])[i];
+    let mejor = -1;
+    let v = 0;
+    (q.opciones || []).forEach((o, k) => { const x = plano(o) === plano(t) ? 2 : parecido(t, o); if (x > v) { v = x; mejor = k; } });
+    if (mejor >= 0 && v >= 0.34 && !out.includes(mejor)) out.push(mejor);
+  }
+  return out;
+}
+
+// Aplica la revisión a una pregunta de test. Guarda cómo era al principio para poder volver atrás.
+export function revisarPregunta(p, { validas, anulada = false, motivo = '' }, fecha = new Date().toISOString().slice(0, 10)) {
+  const v = [...new Set((validas || []).map(Number))].filter((x) => x >= 0 && x < (p.opciones || []).length).sort((a, b) => a - b);
+  if (!anulada && !v.length) throw new Error('Marca al menos una respuesta válida, o anula la pregunta.');
+  const antes = p.revision?.antes || { correcta: p.correcta, validas: respuestasValidas(p), anulada: !!p.anulada };
+  if (v.length) p.correcta = v.includes(Number(p.correcta)) ? Number(p.correcta) : v[0];
+  if (v.length > 1) p.validas = v; else delete p.validas;
+  if (anulada) p.anulada = true; else delete p.anulada;
+  const igual = !anulada && !antes.anulada && JSON.stringify(respuestasValidas(p)) === JSON.stringify([...antes.validas].sort((a, b) => a - b));
+  if (igual) { delete p.revision; if (p.correcta !== antes.correcta) p.correcta = antes.correcta; } else p.revision = { antes, fecha, motivo: String(motivo || '').trim() };
+  return p;
+}
+
+// Texto corto de lo que se ha cambiado en una pregunta: «anulada», «válidas A/C (antes B)»…
+export function textoRevision(p) {
+  if (!p.revision) return '';
+  const antes = (p.revision.antes.validas || [p.revision.antes.correcta]).map((i) => LETRAS[i]).join('/');
+  if (p.anulada) return `anulada (era ${antes})`;
+  return `${respuestasValidas(p).length > 1 ? 'válidas' : 'correcta'} ${letrasValidas(p)} (antes ${antes})`;
 }

@@ -3,7 +3,7 @@
 //   2. Tablilla de respuestas: test (A-B-C-D) y, en otro tono, las de desarrollo para marcar correcta / incorrecta.
 //   3. Preguntas: primero el test y después las de desarrollo (con espacio para contestar).
 //   4. Solo en el Word corregido: soluciones en la tablilla, ideas clave en su sitio e informe de RA y CE al final.
-import { LETRAS, NIVELES, TIPOS_EXAMEN, cobertura, puntuacion, formulaTest, evaluacionTexto } from './examen-nucleo.js';
+import { LETRAS, NIVELES, TIPOS_EXAMEN, cobertura, puntuacion, formulaTest, evaluacionTexto, esValida, respuestasValidas, letrasValidas, textoRevision } from './examen-nucleo.js';
 import { documento, p, run, tabla } from './docx.js';
 
 const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
@@ -94,9 +94,10 @@ export function word(ex, ctx, { soluciones = true, informe = true } = {}) {
     if (q.tipo === 'test') {
       cuerpo.push(p([run(`${n}. `, { b: true }), run(q.enunciado, { b: true })], { mantener: true, antes: 6, despues: 3, justificado: true }));
       if (soluciones) cuerpo.push(p([run(etiquetaPregunta(q, ctx), { tam: 8, color: '7F7F7F' })], { mantener: true, despues: 2, sangria: 0.6 }));
+      if (soluciones && q.revision) cuerpo.push(p([run(`Revisada después del examen: ${textoRevision(q)}${q.revision.motivo ? `. Motivo: ${q.revision.motivo}` : ''}`, { b: true, tam: 9, color: 'C00000' })], { mantener: true, despues: 2, sangria: 0.6 }));
       q.opciones.forEach((o, k) => {
-        const bien = soluciones && k === q.correcta;
-        cuerpo.push(p([run(`${LETRAS[k]})  `, { b: true }), run(o, { b: bien }), ...(bien ? [run('   ✔ correcta', { b: true, color: '006100', tam: 9 })] : [])], { sangria: 1.1, colgante: 0.6, despues: 2, mantener: k < 3, sombra: bien ? VERDE : undefined, justificado: true }));
+        const bien = soluciones && !q.anulada && esValida(q, k);
+        cuerpo.push(p([run(`${LETRAS[k]})  `, { b: true }), run(o, { b: bien }), ...(bien ? [run(respuestasValidas(q).length > 1 ? '   ✔ válida' : '   ✔ correcta', { b: true, color: '006100', tam: 9 })] : [])], { sangria: 1.1, colgante: 0.6, despues: 2, mantener: k < 3, sombra: bien ? VERDE : undefined, justificado: true }));
       });
       if (soluciones && q.explicacion) cuerpo.push(p([run(`Por qué: ${q.explicacion}`, { i: true, tam: 9, color: '595959' })], { sangria: 1.1, despues: q.fuente ? 0 : 4 }));
       if (soluciones && q.fuente) cuerpo.push(p(lineaFuente(q, ctx), { sangria: 1.1, despues: 4 }));
@@ -148,7 +149,7 @@ function tablillaWord(ex, soluciones) {
     filas.push(fila.map((n, k) => {
       const des = n && n > t.nT;
       const q = n ? ps[n - 1] : null;
-      const letra = soluciones && q?.tipo === 'test' ? LETRAS[q.correcta] : '';
+      const letra = soluciones && q?.tipo === 'test' ? (q.anulada ? '✕' : letrasValidas(q)) : '';
       return { c: p(letra ? [run(letra, { b: true, color: '006100', tam: 12 })] : '', { centro: true, despues: 0 }), ancho: A, sombra: letra ? VERDE : des ? TONO_DES : undefined, bordes: { top: 'discontinua', bottom: 'gruesa', ...lado(k) } };
     }));
   }

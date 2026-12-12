@@ -103,6 +103,34 @@ function materialDado(ex, m) {
   return [...porUT.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }));
 }
 
+// Lo que Luis escribe sobre cómo quiere (y no quiere) las preguntas: va en todas las peticiones del examen.
+function indicaciones(ped = {}) {
+  return [
+    ...(ped.notas?.trim() ? ['', `Cómo quiere Luis las preguntas (cúmplelo): ${ped.notas.trim()}`] : []),
+    ...(ped.evitar?.trim() ? ['', `Cómo NO las quiere (evítalo en todas): ${ped.evitar.trim()}`] : []),
+  ];
+}
+
+// Reparto de preguntas por archivo del material («UT2.docx: 30»).
+function repartoPeticion(ex) {
+  const con = (ex.material || []).filter((a) => Number(a.preguntas) > 0);
+  if (!con.length) return [];
+  const total = Number(ex.pedido?.test ?? 20) + Number(ex.pedido?.desarrollo ?? 3);
+  const suma = con.reduce((t, a) => t + Number(a.preguntas), 0);
+  const resto = (ex.material || []).filter((a) => !(Number(a.preguntas) > 0));
+  return ['', 'Reparto de preguntas por archivo del material (test y desarrollo juntas; respétalo):',
+    ...con.map((a) => `- ${a.nombre}: ${Number(a.preguntas)} pregunta${Number(a.preguntas) === 1 ? '' : 's'}`),
+    ...(resto.length && suma < total ? [`- El resto (${total - suma}), repartidas entre: ${resto.map((a) => a.nombre).join(', ')}.`] : [])];
+}
+
+export function textoReparto(ex) {
+  const total = Number(ex.pedido?.test ?? 20) + Number(ex.pedido?.desarrollo ?? 3);
+  const suma = (ex.material || []).reduce((t, a) => t + (Number(a.preguntas) > 0 ? Number(a.preguntas) : 0), 0);
+  if (!suma) return 'Si quieres más preguntas de un archivo, pon cuántas a su lado («preg.»). Vacío = las que salgan.';
+  if (suma > total) return `<span class="vencido">Has repartido ${suma} preguntas y el examen tiene ${total}: sube el número de preguntas o baja el reparto.</span>`;
+  return `Repartidas ${suma} de ${total} preguntas${suma < total ? `; las otras ${total - suma} salen de los archivos sin número` : ''}.`;
+}
+
 export function textoPeticion(ex) {
   const m = modulo(ex.modulo);
   const obj = X.cesObjetivo(m, ex);
@@ -129,7 +157,8 @@ export function textoPeticion(ex) {
     '',
     mat.length ? 'Material dado hasta la fecha según el diario:' : 'El diario no tiene sesiones de este módulo hasta la fecha del examen.',
     ...mat.map(([ut, u]) => `- ${ut}: ${u.sesiones} ${u.sesiones > 1 ? 'sesiones' : 'sesión'} (${u.desde.split('-').reverse().join('/')}–${u.hasta.split('-').reverse().join('/')})${u.ces.size ? `, CE trabajados: ${[...u.ces].join(', ')}` : ''}`),
-    ...(ped.notas ? ['', `Indicaciones: ${ped.notas}`] : []),
+    ...repartoPeticion(ex),
+    ...indicaciones(ped),
     '',
     'Fuente: en cada pregunta pon "fuente" con el documento y el apartado del material donde está la respuesta (por ejemplo «UT1, apartado 1.2.2 (IDTB)»), para poder enseñárselo al alumno si reclama.',
     'Devuélvelo en el formato JSON de DIACLASHOM ("diaclashom": "examen"), con RA, CE, nivel y fuente en cada pregunta.',
@@ -148,6 +177,7 @@ function textoCambio(ex, n, que) {
       : que === 'reformular' ? `Reformula la pregunta ${n} para que no sea igual que en el otro modelo: mismo CE (${q.ce}), mismo contenido y mismo nivel, con el enunciado redactado de otra forma${q.tipo === 'test' ? ' y cambiando al menos dos de las respuestas incorrectas por otras igual de plausibles' : ' y las ideas clave adaptadas'}.`
       : `Cambia la pregunta ${n} por otra distinta del mismo tipo (${q.tipo}) y del mismo CE (${q.ce}).`,
     'Incluye "fuente" (documento y apartado del material donde está la respuesta). Devuélvela en JSON de DIACLASHOM con "n": ' + n + ' para que sustituya a la actual.',
+    ...indicaciones(ex.pedido),
     '',
     'Pregunta actual:',
     json,
@@ -180,6 +210,7 @@ export function textoModelo(ex) {
     `Reescribe las ${ex.preguntas.length} preguntas (${pt.nTest} de test y ${pt.nDes} de desarrollo) para que este modelo no sea igual que el otro: cada una con su mismo número, tipo, CE y nivel, el enunciado redactado de otra forma${pt.nTest ? ' y, en el test, cambiando al menos dos de las respuestas incorrectas por otras igual de plausibles' : ''}. Si una pregunta se presta poco a reformularse, sustitúyela por otra equivalente del mismo CE.`,
     'Redacción: no preguntar por el nombre o el número de leyes y normas (pueden aparecer como apoyo); no escribir «según los apuntes» ni «según el material».',
     'Devuélvelas en JSON de DIACLASHOM, cada una con su "n" para que sustituya a la actual y con su "fuente" (documento y apartado del material donde está la respuesta).',
+    ...indicaciones(ex.pedido),
     '',
     'PREGUNTAS ACTUALES:',
     JSON.stringify(ex.preguntas.map((q, i) => ({ n: i + 1, ...q })), null, 1),
@@ -197,6 +228,7 @@ export function textoMas(ex, cantidad, ambito, tipo = 'test') {
     `Añade ${cantidad} pregunta${cantidad > 1 ? 's' : ''} ${tipo === 'test' ? 'tipo test (4 opciones, una sola correcta, distractores plausibles y sin dudas al corregir)' : 'de desarrollo corto con sus ideas clave'} ${donde}, según el material. No repitas temas que ya preguntan las actuales.`,
     'Redacción: no preguntar por el nombre o el número de leyes y normas (pueden aparecer como apoyo); no escribir «según los apuntes» ni «según el material».',
     'Devuélvelas en JSON de DIACLASHOM SIN "n" (así se añaden), cada una con RA, CE, nivel y "fuente" (documento y apartado del material donde está la respuesta).',
+    ...indicaciones(ex.pedido),
     '',
     'CE entre los que elegir (código, RA, UT, evaluación e instrumento):',
     ...ces.map((c) => `- ${c.codigo} (${c.ra}, ${c.ut}, ${X.evaluacionTexto(c.ev)}, ${c.instrumento}): ${c.texto}`),
@@ -245,6 +277,9 @@ async function crearModelo(ex) {
   const raizId = ex.modeloDe || ex.id;
   const familia = D.porTipo('examen').filter((x) => x.id === raizId || x.modeloDe === raizId);
   const letra = X.siguienteLetra(familia.map((x) => x.modelo).filter(Boolean));
+  // Cada pregunta lleva un identificador común en todos los modelos: así una revisión (anular, cambiar la
+  // respuesta) se aplica sola a la misma pregunta en el resto de modelos.
+  if ((ex.preguntas || []).some((q) => !q.uid)) { (ex.preguntas || []).forEach((q) => { q.uid = q.uid || crypto.randomUUID(); }); await D.guardar(ex); }
   const copia = JSON.parse(JSON.stringify(ex));
   for (const k of ['id', 'creado', 'mod']) delete copia[k];
   Object.assign(copia, { modeloDe: raizId, modelo: letra, preguntas: X.prepararModelo(ex.preguntas || []) });
@@ -307,7 +342,8 @@ export function vistaExamen(id, q = {}) {
     <h2>1 · Material y preguntas</h2>
     <div class="tarjeta formulario">
       <div class="campo"><span>Material de clase (Word .docx o PDF)</span>
-        ${(ex.material || []).length ? `<ul class="lista material">${ex.material.map((a, k) => `<li><span class="crece">${esc(a.nombre)}<span class="sub">${a.paginas ? `${a.paginas} págs. · ` : ''}${Math.round(a.caracteres / 1000)} mil caracteres</span></span><button type="button" class="enlace" data-quitar-mat="${k}">Quitar</button></li>`).join('')}</ul>` : '<p class="ayuda" style="margin:0 0 6px">Elige los temas que entran del material de clase o añade archivos. La app saca el texto aquí mismo y lo mete en la petición.</p>'}
+        ${(ex.material || []).length ? `<ul class="lista material">${ex.material.map((a, k) => `<li><span class="crece">${esc(a.nombre)}<span class="sub">${a.paginas ? `${a.paginas} págs. · ` : ''}${Math.round(a.caracteres / 1000)} mil caracteres</span></span><label class="n-mat" title="Cuántas preguntas quieres de este archivo (vacío = las que salgan)"><input type="number" min="0" max="120" inputmode="numeric" data-n-mat="${k}" value="${esc(a.preguntas ?? '')}" placeholder="–" aria-label="Preguntas de ${esc(a.nombre)}"><small>preg.</small></label><button type="button" class="enlace" data-quitar-mat="${k}">Quitar</button></li>`).join('')}</ul>
+          <p class="ayuda" id="a-reparto" style="margin:0 0 6px">${textoReparto(ex)}</p>` : '<p class="ayuda" style="margin:0 0 6px">Elige los temas que entran del material de clase o añade archivos. La app saca el texto aquí mismo y lo mete en la petición.</p>'}
         ${(() => {
           const disp = Docs.documentos('material').filter((d) => d.modulo === ex.modulo).sort((a, b) => (Number(a.ev) === Number(ex.ev) ? 0 : 1) - (Number(b.ev) === Number(ex.ev) ? 0 : 1) || (Number(a.ev) || 0) - (Number(b.ev) || 0));
           const usados = new Set((ex.material || []).map((a) => a.doc).filter(Boolean));
@@ -328,7 +364,8 @@ export function vistaExamen(id, q = {}) {
       </div>
       <p class="ayuda" id="a-valores" style="margin:0 0 6px">${Number(ex.pedido.desarrollo ?? 3) ? (Number(ex.pedido.test ?? 20) ? 'El desarrollo se reparte a partes iguales entre sus preguntas, salvo que pongas otros puntos en una.' : '') : 'Solo test: se corrige sobre 10 con la fórmula (A − E/3) × 10 / nº de preguntas.'}</p>
       <label class="campo"><span>Nivel</span><select data-pedido="nivel">${['medio', 'medio-alto', 'alto'].map((n) => `<option ${(ex.pedido.nivel || 'medio-alto') === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="campo"><span>Indicaciones (opcional)</span><textarea data-pedido="notas" rows="2" placeholder="Ej.: solo UT1 y UT2; incluye un caso práctico en desarrollo">${esc(ex.pedido.notas || '')}</textarea></label>
+      <label class="campo"><span>Cómo quiero las preguntas (opcional)</span><textarea data-pedido="notas" rows="4" placeholder="Ej.: casos prácticos de granja; 15 preguntas del apartado 3.2 de la UT1; que pregunten el porqué, no solo datos">${esc(ex.pedido.notas || '')}</textarea></label>
+      <label class="campo"><span>Cómo NO quiero las preguntas (opcional)</span><textarea data-pedido="evitar" rows="3" placeholder="Ej.: nada de fechas ni porcentajes exactos; sin «todas son correctas»; no preguntar la historia de la técnica">${esc(ex.pedido.evitar || '')}</textarea></label>
       <div class="botones dos">
         <button class="boton" type="button" id="b-pedir">Copiar la petición</button>
         <button class="boton secundario" type="button" id="b-pedir-archivo">Guardar como archivo</button>
@@ -351,7 +388,7 @@ export function vistaExamen(id, q = {}) {
     <h2>3 · Preguntas · ${ex.preguntas.length}</h2>
     ${pt.nTest ? `<div class="tarjeta">
       <p class="sub" style="margin:0 0 4px">Respuestas correctas del test, en orden:</p>
-      <p class="secuencia">${ex.preguntas.filter((q) => q.tipo === 'test').map((q) => X.LETRAS[q.correcta]).join(' ')}</p>
+      <p class="secuencia">${ex.preguntas.filter((q) => q.tipo === 'test').map((q) => (q.anulada ? '<s title="anulada">✕</s>' : esc(X.letrasValidas(q)))).join(' ')}</p>
       <button class="boton secundario" type="button" id="b-barajar">Recolocar respuestas al azar</button>
       <p class="ayuda" style="margin:6px 0 0">Al importar ya se recolocan solas: sin tres iguales seguidas, sin escaleras (A-B-C) y con las cuatro letras repartidas. «Todas/ninguna de las anteriores» se quedan en su sitio.</p>
     </div>` : ''}
@@ -445,6 +482,15 @@ export function vistaExamen(id, q = {}) {
   $$('[data-pedido]').forEach((inp) => inp.addEventListener('input', () => {
     const k = inp.dataset.pedido;
     ex.pedido[k] = inp.type === 'number' ? Number(inp.value) : inp.value;
+    if ($('#a-reparto')) $('#a-reparto').innerHTML = textoReparto(ex);
+    $('#t-pedir').textContent = recorte(textoPeticion(ex));
+    guardar();
+  }));
+  $$('[data-n-mat]').forEach((inp) => inp.addEventListener('input', () => {
+    const a = ex.material[Number(inp.dataset.nMat)];
+    const v = parseInt(inp.value, 10);
+    if (v > 0) a.preguntas = v; else delete a.preguntas;
+    $('#a-reparto').innerHTML = textoReparto(ex);
     $('#t-pedir').textContent = recorte(textoPeticion(ex));
     guardar();
   }));

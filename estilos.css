@@ -702,3 +702,11 @@ mark { background: #ffe680; color: inherit; border-radius: 2px; padding: 0 1px; 
 .texto-doc { white-space: pre-wrap; font-size: .92rem; line-height: 1.5; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 12px; max-height: 70vh; overflow: auto; overflow-wrap: anywhere; }
 .material-clase .campo-check { margin: 4px 0; }
 .lista-resultados li a, .lista-docs strong { overflow-wrap: anywhere; min-width: 0; }
+.lista.material .n-mat { display: flex; align-items: center; gap: 3px; margin: 0 6px; } .lista.material .n-mat input { width: 3.6em; text-align: center; padding: 4px; } .lista.material .n-mat small { color: var(--texto-suave); }
+/* Revisión de preguntas después del examen (v0.23) */
+.tabla-rev tr.baja td { background: #fbe3e1; }
+.tabla-rev tr.revisada td { background: #e3edfb; }
+.revision-pregunta .opcion-rev { align-items: flex-start; }
+.revision-pregunta .otro-modelo { border-top: 1px solid var(--borde); margin-top: 10px; padding-top: 8px; }
+.revision-pregunta .otro-modelo select { max-width: 100%; }
+.casilla.anulada { background: repeating-linear-gradient(45deg, #eee, #eee 4px, #fff 4px, #fff 8px); }
