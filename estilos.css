@@ -710,3 +710,25 @@ mark { background: #ffe680; color: inherit; border-radius: 2px; padding: 0 1px; 
 .revision-pregunta .otro-modelo { border-top: 1px solid var(--borde); margin-top: 10px; padding-top: 8px; }
 .revision-pregunta .otro-modelo select { max-width: 100%; }
 .casilla.anulada { background: repeating-linear-gradient(45deg, #eee, #eee 4px, #fff 4px, #fff 8px); }
+/* Prácticas del encargado (v0.24) */
+.items-enc table { font-size: .88rem; }
+.items-enc th small.sub { display: block; font-weight: normal; }
+.items-enc td { text-align: center; }
+.tabla-enc table { font-size: .85rem; border-collapse: separate; border-spacing: 0; }
+.tabla-enc th.fijo { position: sticky; left: 0; background: var(--superficie); z-index: 2; text-align: left; min-width: 7.5em; }
+.tabla-enc th.dia { border-left: 2px solid var(--borde); white-space: nowrap; }
+.tabla-enc th.dia a { color: inherit; text-decoration: none; }
+.tabla-enc td { text-align: center; padding: 3px 4px; }
+.tabla-enc td.media { font-weight: 600; background: var(--fondo-suave, #f4f3ee); }
+.tabla-enc td.media small { font-weight: normal; margin-left: 2px; color: var(--texto-suave); }
+.tabla-enc td.enc-dia { background: #fff4c7; }
+.tabla-enc td.marca { color: #a33; font-weight: 600; }
+.tabla-enc td.marca.justificada { color: #666; }
+.tabla-enc td.final { font-size: 1rem; border-left: 2px solid var(--borde); }
+.tabla-enc input.nota.mini { width: 3.2em; padding: 3px; text-align: center; }
+.items-enc { overflow: visible; }
+.items-enc table { width: 100%; table-layout: fixed; }
+.items-enc th[scope="row"], .items-enc tfoot th { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.items-enc thead th:first-child { width: auto; }
+.items-enc thead th:nth-child(2), .items-enc thead th:nth-child(3) { width: 4.4em; padding-left: 2px; padding-right: 2px; }
+.items-enc input.nota { width: 3.4em; max-width: 100%; padding: 4px; text-align: center; }

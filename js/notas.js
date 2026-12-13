@@ -2,7 +2,9 @@
 //
 // Reglas (acordadas con Luis el 17-10-2026, sobre las tablas del curso 2026-2027):
 //  - CE PP: media ponderada de las notas diarias de prácticas. Día normal: nota de ejecución, peso 1.
-//    Día de encargado: media de sus 5 ítems, peso 2. Falta sin justificar: 0, peso 1. Falta justificada: no cuenta.
+//    Día de encargado: media de sus 5 ítems (cada uno al 20 %), peso 2. Desde el 13-12-2026 hay dos valoraciones de
+//    los ítems, la de Claude al leer el informe y la de Luis, y la nota del día es la media de las dos (o la que haya).
+//    Falta sin justificar: 0, peso 1. Falta justificada: 5, peso 1 (desde el 13-12-2026; antes no contaba).
 //    Le tocaba de encargado y no vino preparado: 0, peso 1 (práctica no valorada).
 //    Un examen práctico final sustituye a la nota de ese CE PP.
 //    En módulos con libreta imprescindible (1279), sin libreta entregada el CE PP vale 0.
@@ -20,7 +22,7 @@
 //    Examen 45 % · Prácticas 20 % · Libreta 20 % · Faltas y actitud 15 %. Luis elige cuál de los dos cálculos va al boletín.
 //  - Examen: media de las pruebas escritas (PE) de la evaluación. Las recuperaciones y finales no entran aquí.
 //  - Prácticas: media ponderada de las prácticas de la evaluación con las mismas reglas que el CE PP
-//    (encargado ×2, falta 0, justificada no cuenta, no preparado 0) más los trabajos (TP), la observación directa (OD)
+//    (encargado ×2, falta 0, justificada 5, no preparado 0) más los trabajos (TP), la observación directa (OD)
 //    y el uso de CIFEAFARM de la evaluación, cada uno como una nota más con peso 1.
 //  - Libreta: la nota de la libreta de la evaluación (sus apartados ponderados).
 //  - Faltas y actitud: la pone Luis a mano; la app solo le enseña las faltas.
@@ -50,18 +52,29 @@ export function dosDecimales(x) {
   return Math.round(x * 100 + 1e-9) / 100;
 }
 
-function mediaPonderada(pares) {
+export function mediaPonderada(pares) {
   let s = 0;
   let w = 0;
   for (const [v, p] of pares) { s += v * p; w += p; }
   return w ? s / w : null;
 }
 
+const fmtN = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
+
 export function notaEncargado(items) {
   if (!Array.isArray(items) || items.length < 5) return null;
   const v = items.slice(0, 5).map(aNumero);
   if (v.some((x) => x === null)) return null;
   return v.reduce((a, b) => a + b, 0) / 5;
+}
+
+// Nota del encargado de un día: media de la valoración de Luis (items) y la de Claude al leer el informe (itemsClaude).
+export function notaEncargadoDia(f) {
+  if (!f) return null;
+  const luis = notaEncargado(f.items);
+  const claude = notaEncargado(f.itemsClaude);
+  if (luis !== null && claude !== null) return (luis + claude) / 2;
+  return luis ?? claude;
 }
 
 export function notaLibreta(fila, apartados) {
@@ -95,11 +108,13 @@ function notasUso(mod, ce, clave, ctx, out) {
 export function valorPractica(f) {
   if (!f) return null;
   if (f.asiste === 'falta') return { valor: 0, peso: 1, motivo: 'Falta sin justificar' };
-  if (f.asiste === 'justificada') return null;
+  if (f.asiste === 'justificada') return { valor: 5, peso: 1, motivo: 'Falta justificada' };
   if (f.noPreparado) return { valor: 0, peso: 1, motivo: 'No vino preparado de encargado' };
   if (f.rol === 'encargado') {
-    const n = notaEncargado(f.items);
-    return n === null ? null : { valor: n, peso: 2, motivo: 'Encargado' };
+    const n = notaEncargadoDia(f);
+    const luis = notaEncargado(f.items);
+    const claude = notaEncargado(f.itemsClaude);
+    return n === null ? null : { valor: n, peso: 2, motivo: luis !== null && claude !== null ? `Encargado (tuya ${fmtN(luis)} · Claude ${fmtN(claude)})` : 'Encargado', prof: luis, claude };
   }
   const prof = aNumero(f.valor);
   const enc = aNumero(f.valorEnc);
@@ -247,7 +262,7 @@ export const PARTES = [
 export const MODELOS = { ce: 'Cálculo por CE y RA', apartados: 'Cálculo por apartados' };
 
 const ceDe = (mod, codigo) => mod.ce.find((c) => c.codigo === codigo);
-const tocaEv = (mod, codigos, ev) => (codigos || []).some((x) => Number(ceDe(mod, x)?.ev) === Number(ev));
+export const tocaEv = (mod, codigos, ev) => (codigos || []).some((x) => Number(ceDe(mod, x)?.ev) === Number(ev));
 const media = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
 
 export function registroApartados(mod, ev, ctx) {
@@ -319,7 +334,7 @@ function partePracticas(mod, ev, clave, ctx) {
     if (!tocaEv(mod, ces, ev)) continue;
     const f = p.filas?.[clave];
     const d = valorPractica(f);
-    items.push({ id: p.id, tipo: 'practica', fecha: p.fecha, titulo: 'Práctica', ces, valor: d ? d.valor : null, peso: d ? d.peso : 0, motivo: d ? d.motivo : (f?.asiste === 'justificada' ? 'Falta justificada (no cuenta)' : 'Sin nota'), prof: d?.prof ?? null, enc: d?.enc ?? null, comentario: f?.comentario || '' });
+    items.push({ id: p.id, tipo: 'practica', fecha: p.fecha, titulo: 'Práctica', ces, valor: d ? d.valor : null, peso: d ? d.peso : 0, motivo: d ? d.motivo : 'Sin nota', prof: d?.prof ?? null, enc: d?.enc ?? null, comentario: f?.comentario || '' });
   }
   for (const c of ctx.calificaciones || []) {
     if (!['TP', 'OD', 'USO'].includes(c.instrumento) || c.modulo !== mod.codigo || !tocaEv(mod, c.ces, ev)) continue;

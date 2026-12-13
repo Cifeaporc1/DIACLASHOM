@@ -335,8 +335,22 @@ export async function migrar() {
     listas.migraciones = [...hechas, 'libreta-5-apartados'];
     cambios.push(listas);
   }
+  // Ítems del encargado nuevos (13-12-2026), cada uno al 20 %. Luis no tenía días de encargado puntuados.
+  if (!(listas.migraciones || []).includes('encargado-items-2026-12')) {
+    listas.encargadoItems = ENCARGADO_ITEMS;
+    listas.migraciones = [...(listas.migraciones || []), 'encargado-items-2026-12'];
+    if (!cambios.includes(listas)) cambios.push(listas);
+  }
   if (cambios.length) await guardar(cambios);
 }
+
+export const ENCARGADO_ITEMS = [
+  'Entrega en tiempo y forma',
+  'Iniciativa',
+  'Objetividad en la valoración y trato de los compañeros',
+  'Organización',
+  'Relaciona la práctica con conocimientos teóricos',
+];
 
 // ---------- Copia de seguridad (cifrada) ----------
 

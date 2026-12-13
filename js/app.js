@@ -15,6 +15,7 @@ import * as Correccion from './correccion.js';
 import * as Exportar from './exportar.js';
 import * as Cifeafarm from './cifeafarm.js';
 import * as Documentos from './documentos.js';
+import * as Encargados from './encargados.js';
 
 const raiz = document.getElementById('app');
 let pantallaEditable = false;
@@ -361,6 +362,7 @@ async function pintar() {
       case 'horarios': return Curso.vistaHorarios(q);
       case 'calendario': return Agenda.vistaCalendario();
       case 'cifeafarm': return await Cifeafarm.vistaCifeafarm();
+      case 'encargados': return Encargados.vistaEncargados(param, q);
       case 'cajon': return await Documentos.vistaCajon(q);
       case 'material': return await Documentos.vistaMaterial(param, q);
       case 'programaciones': return await Documentos.vistaProgramaciones();
@@ -424,4 +426,5 @@ Grupos.configurar({ marco });
 Examenes.configurar({ marco });
 Cifeafarm.configurar({ marco });
 Documentos.configurar({ marco });
+Encargados.configurar({ marco });
 pintar();

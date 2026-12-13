@@ -13,10 +13,10 @@ const C2d=[{modulo:'1279',codigo:'2.d'}];
 
 // 1. PP con encargado doble, falta y justificada
 let ctx={apartadosLibreta, practicas:[prac('a',C2d,{valor:7}),prac('b',C2d,{valor:8}),prac('c',C2d,{rol:'encargado',items:[9,9,9,9,9]}),prac('d',C2d,{asiste:'falta'}),prac('e',C2d,{asiste:'justificada',valor:2})]};
-ok('PP 7, 8, encargado 9, falta, justificada', N.notaCE(m79,ce(m79,'2.d'),A,ctx).valor, 6.6);
+ok('PP 7, 8, encargado 9 ×2, falta 0, justificada 5 → 38/6', N.notaCE(m79,ce(m79,'2.d'),A,ctx).valor, 38/6);
 // encargado con ítems incompletos no cuenta
 ctx.practicas.push(prac('f',C2d,{rol:'encargado',items:[10,10,null,10,10]}));
-ok('encargado incompleto se ignora', N.notaCE(m79,ce(m79,'2.d'),A,ctx).valor, 6.6);
+ok('encargado incompleto se ignora', N.notaCE(m79,ce(m79,'2.d'),A,ctx).valor, 38/6);
 // 2. examen práctico sustituye
 ctx.calificaciones=[{instrumento:'EXP',modulo:'1279',ces:['2.d'],filas:{[A]:{notas:{'2.d':5.5}}}}];
 ok('examen práctico sustituye', N.notaCE(m79,ce(m79,'2.d'),A,ctx).valor, 5.5);
@@ -168,22 +168,22 @@ const parte=(id)=>ap.partes.find(p=>p.id===id);
 ok('examen: media de las PE de la 1.ª (6 y 8), sin la de la 2.ª ni la recuperación', parte('examen').valor, 7);
 ok('examen: CE valorados del examen de la app = los de sus preguntas', parte('examen').items[0].ces.join(','), [pe1,pe2].filter((x,i,a)=>a.indexOf(x)===i).sort((x,y)=>m79.ce.findIndex(c=>c.codigo===x)-m79.ce.findIndex(c=>c.codigo===y)).join(','));
 // prácticas: (7×1 + 5×2 + 9×1)/4 = 6,5
-ok('prácticas: media(6,8)=7 ×1, encargado 5 ×2, trabajo 9 ×1 → 6,5', parte('practicas').valor, 6.5);
+ok('prácticas: media(6,8)=7 ×1, encargado 5 ×2, justificada 5 ×1, trabajo 9 ×1 → 6,2', parte('practicas').valor, 6.2);
 ok('libreta: 10,10,5,5,5 al 20 % → 7', parte('libreta').valor, 7);
 ok('actitud sin nota: vacía', parte('actitud').valor, null);
 // provisional sin actitud: (7×.45+6,5×.2+7×.2)/.85
-ok('sin actitud: provisional sobre lo que hay', ap.real, Math.round((7*.45+6.5*.2+7*.2)/.85*100)/100);
+ok('sin actitud: provisional sobre lo que hay', ap.real, Math.round((7*.45+6.2*.2+7*.2)/.85*100)/100);
 ok('sin actitud: no completa', ap.completa, false);
 ctx.apartados=[{modulo:'1279',ev:1,filas:{[A]:{actitud:{nota:8}}}}];
 ap=N.notaApartados(m79,1,A,ctx);
-ok('completa: 7×0,45 + 6,5×0,2 + 7×0,2 + 8×0,15 = 7,05', ap.real, 7.05);
+ok('completa: 7×0,45 + 6,2×0,2 + 7×0,2 + 8×0,15 = 6,99', ap.real, 6.99);
 ok('boletín 7', ap.boletinTexto, '7');
 ctx.apartados[0].filas[A].examen={nota:9,aclaracion:'Revisada la pregunta 12'};
 ap=N.notaApartados(m79,1,A,ctx);
 ok('nota a mano del examen sustituye a la calculada', parte('examen').valor, 9);
 ok('guarda la calculada al lado', parte('examen').calculada, 7);
 ok('aclaración', parte('examen').aclaracion, 'Revisada la pregunta 12');
-ok('total con el examen a mano: 7,95', ap.real, 7.95);
+ok('total con el examen a mano: 7,89', ap.real, 7.89);
 ok('boletín 8 (7,95 redondea arriba)', ap.boletin, 8);
 // libreta no entregada → NE (imprescindible)
 ctx.libretas[0].filas[A]={entregada:false};
@@ -202,7 +202,7 @@ ok('por defecto el boletín es el de CE/RA', b.modelo, 'ce');
 ok('…y su nota es la de CE/RA', b.real, b.ce.real);
 ctx.apartados[0].boletin='apartados';
 b=N.notaBoletin(m79,1,A,ctx);
-ok('elegido apartados: boletín por apartados', b.real, 7.05);
+ok('elegido apartados: boletín por apartados', b.real, 6.99);
 ok('…y sigue dando la de CE/RA para comparar', b.ce.real, N.notaEvaluacion(m79,1,A,ctx).real);
 // práctica común de dos módulos (1274 y 1276): cuenta en cada módulo según la evaluación de sus CE
 const pp74=m74.ce.find(c=>c.ev===1&&c.instrumento==='PP').codigo, pp76=m76.ce.find(c=>c.ev===2&&c.instrumento==='PP')?.codigo;
@@ -274,6 +274,16 @@ if (pp76) {
   const c = { ...N.contexto((t) => datos[t] || []), apartadosLibreta };
   ok('calificación de examen como EXP: cuenta como examen teórico', N.notaApartados(m79,1,A,c).partes.find(p=>p.id==='examen').valor, 6.59);
   ok('…y no sustituye a las prácticas del CE PP', N.notaCE(m79, m79.ce.find(x=>x.codigo===pp1), A, c).estado !== 'Examen práctico', true);
+}
+
+// Encargado con dos valoraciones (13-12-2026): la de Luis y la de Claude al leer el informe; cuenta la media, ×2
+{
+  const f1 = { rol: 'encargado', items: [8, 8, 8, 8, 8], itemsClaude: [6, 6, 7, 7, 4] };
+  ok('encargado: media de tu nota (8) y la de Claude (6) = 7', N.notaEncargadoDia(f1), 7);
+  ok('encargado: cuenta doble', N.valorPractica(f1).peso, 2);
+  ok('encargado: solo Claude', N.notaEncargadoDia({ rol: 'encargado', itemsClaude: [5, 5, 5, 5, 10] }), 6);
+  ok('encargado: ítems de Claude incompletos no cuentan', N.notaEncargadoDia({ rol: 'encargado', items: [9, 9, 9, 9, 9], itemsClaude: [5, null, 5, 5, 5] }), 9);
+  ok('falta justificada = 5 con peso 1', [N.valorPractica({ asiste: 'justificada' }).valor, N.valorPractica({ asiste: 'justificada' }).peso].join(), '5,1');
 }
 
 console.log(fallos? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

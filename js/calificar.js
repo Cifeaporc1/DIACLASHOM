@@ -4,6 +4,7 @@ import * as D from './datos.js';
 import * as N from './notas.js';
 import * as Cierre from './cierre.js';
 import * as E from './encargado.js';
+import * as IE from './informe-encargado.js';
 import { botonGrupos } from './grupos.js';
 import {
   esc, num, hoyISO, fechaCorta, modulo, grupo, modulos, alumnosDe, alumno, utsDe, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML, nombreCortoHTML,
@@ -93,8 +94,22 @@ export function vistaPractica(id) {
       <p class="ayuda" style="margin:0">${p.modulos.length > 1 ? 'Práctica común: las notas cuentan en los CE de los dos módulos.' : 'Las notas cuentan en los CE marcados.'}</p>
     </div>
     <div class="tarjeta turno" id="turno"></div>
-    <div class="botones" style="margin-bottom:12px">${botonGrupos({ practica: p })}</div>
-    <p class="ayuda">Toca un alumno y después su nota. La estrella marca al encargado: ese día se valora con sus 5 ítems y cuenta doble. «Falta» y «No prep.» cuentan 0; «Justif.» no cuenta.
+    <details class="tarjeta plegable" id="d-informe" ${p.informeClaude ? '' : ''}>
+      <summary>Informe del encargado: que lo lea Claude${p.informeClaude ? ' · leído' : ''}</summary>
+      ${p.informeClaude ? `<div class="mensaje info"><strong>Resumen:</strong> ${esc(p.informeClaude.resumen || '—')}${p.informeClaude.anotaciones ? `<br><strong>Anotaciones:</strong> ${esc(p.informeClaude.anotaciones)}` : ''}${(p.informeClaude.avisos || []).length ? `<br><span class="vencido">${p.informeClaude.avisos.map(esc).join('<br>')}</span>` : ''}</div>` : ''}
+      <ol class="ayuda">
+        <li>Marca antes quién es el encargado (★).</li>
+        <li>Copia la petición y pégala en el chat del proyecto DIACLASHOM con el informe del encargado adjunto (Word, PDF o foto).</li>
+        <li>Claude te da en el chat la tabla de notas y su valoración de los 5 ítems, y un bloque JSON: pégalo aquí o carga el archivo y pulsa «Aplicar».</li>
+      </ol>
+      <p class="ayuda">Se ponen la nota del encargado a cada compañero (la «E»), la valoración de Claude de sus ítems y los CE trabajados. Tus notas no se tocan.</p>
+      <button class="boton secundario" type="button" id="b-pet-inf">Copiar petición para Claude</button>
+      <textarea id="t-inf" rows="4" placeholder="Pega aquí el JSON que te devuelva Claude"></textarea>
+      <div class="botones dos"><label class="boton secundario archivo">Cargar archivo<input type="file" id="i-inf" hidden></label><button class="boton" type="button" id="b-apl-inf">Aplicar</button></div>
+      <div id="a-inf" class="ayuda"></div>
+    </details>
+    <div class="botones" style="margin-bottom:12px">${botonGrupos({ practica: p })}<a class="boton secundario" href="#/encargados/${esc(p.modulos[0])}?ev=${esc(String((() => { const m0 = modulo(p.modulos[0]); const c = (p.ces || []).find((x) => x.modulo === p.modulos[0]); return m0?.ce.find((y) => y.codigo === c?.codigo)?.ev || 1; })()))}">Tabla de prácticas del encargado</a></div>
+    <p class="ayuda">Toca un alumno y después su nota. La estrella marca al encargado: ese día se valora con sus 5 ítems (los tuyos y los de Claude al leer su informe; cuenta la media) y cuenta doble. «Falta» y «No prep.» cuentan 0; «Justif.» cuenta 5.
       Con «Nota del encargado» el teclado pone la que da el encargado a cada compañero (sale debajo, con «E»): si hay las dos, cuenta la media.</p>
     <div class="tarjeta"><ul class="lista practica" id="filas"></ul></div>
     <div class="teclado" id="teclado" aria-label="Teclado de notas">
@@ -123,10 +138,39 @@ export function vistaPractica(id) {
   const alumnos = alumnosDe(p.grupo);
   const fila = (clave) => (p.filas[clave] = p.filas[clave] || {});
 
+  // ---------- Informe del encargado leído por Claude ----------
+  const datosInforme = () => ({ p, alumnos: alumnos.map((a) => a.clave), modulos: p.modulos.map(modulo).filter(Boolean) });
+  $('#b-pet-inf').addEventListener('click', async () => {
+    const enc = alumnos.find((a) => p.filas[a.clave]?.rol === 'encargado');
+    if (!enc) { $('#a-inf').innerHTML = '<span class="vencido">Marca primero al encargado (★).</span>'; return; }
+    const est = E.ESTADOS_INFORME.find(([k]) => k === p.filas[enc.clave].informe)?.[1] || '';
+    const t = IE.textoPeticion({ ...datosInforme(), encargado: enc.clave, items, estadoInforme: est.toLowerCase(), nombre: (c) => nombre(c) });
+    try { await navigator.clipboard.writeText(t); $('#a-inf').textContent = 'Copiado. Pégalo en el chat del proyecto y adjunta el informe.'; } catch {
+      $('#a-inf').innerHTML = `Copia este texto:<textarea class="peticion" readonly rows="8">${esc(t)}</textarea>`;
+    }
+  });
+  $('#i-inf').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('#t-inf').value = await f.text(); });
+  $('#b-apl-inf').addEventListener('click', async () => {
+    let r;
+    try { r = IE.leerInforme($('#t-inf').value, datosInforme()); } catch (err) { $('#a-inf').innerHTML = `<span class="vencido">${esc(err.message)}</span>`; return; }
+    const encActual = alumnos.find((a) => p.filas[a.clave]?.rol === 'encargado')?.clave;
+    if (r.encargado && encActual && r.encargado !== encActual && !confirm(`El informe dice que el encargado fue ${nombre(r.encargado)}, y aquí está marcado ${nombre(encActual)}. ¿Cambiar al del informe?`)) return;
+    const pisa = Object.entries(r.notas).filter(([k]) => p.filas[k]?.valorEnc !== undefined && p.filas[k]?.valorEnc !== null && p.filas[k].valorEnc !== r.notas[k]).length;
+    if (pisa && !confirm(`${pisa} alumno${pisa > 1 ? 's ya tienen' : ' ya tiene'} otra nota del encargado. ¿Cambiarla por la del informe?`)) return;
+    guardar.cancelar?.();
+    IE.aplicarInforme(p, r);
+    await D.guardar(p);
+    vistaPractica(p.id);
+    setTimeout(() => {
+      const caja = $('#a-inf');
+      if (caja) { $('#d-informe').open = true; caja.innerHTML = `<strong>Aplicado.</strong> ${Object.keys(r.notas).length} notas a compañeros${r.items ? ', los 5 ítems de Claude' : ''}${r.ces.length ? ` y ${r.ces.length} CE (${r.ces.map((x) => esc(`${x.modulo} ${x.codigo}`)).join(', ')})` : ''}.`; }
+    }, 30);
+  });
+
   function textoNota(f) {
     if (f.asiste === 'falta' || f.noPreparado) return '0';
-    if (f.asiste === 'justificada') return '—';
-    if (f.rol === 'encargado') { const n = N.notaEncargado(f.items); return n === null ? 'Enc.' : fmt(n, 1); }
+    if (f.asiste === 'justificada') return '5';
+    if (f.rol === 'encargado') { const n = N.notaEncargadoDia(f); return n === null ? 'Enc.' : fmt(n, 1); }
     return f.valor === undefined || f.valor === null || f.valor === '' ? '' : fmt(Number(f.valor), 2);
   }
   const hayEnc = (f) => f.valorEnc !== undefined && f.valorEnc !== null && f.valorEnc !== '' && !f.asiste && !f.noPreparado && f.rol !== 'encargado';
@@ -149,7 +193,7 @@ export function vistaPractica(id) {
           <button type="button" class="estrella ${enc ? 'activo' : ''}" data-enc="${esc(a.clave)}" aria-pressed="${enc}" title="Encargado">${enc ? '★' : '☆'}</button>
           <button type="button" class="coment ${f.comentario ? 'activo' : ''}" data-com="${esc(a.clave)}" title="Comentario">💬</button>
         </div>
-        ${enc ? `<div class="items-encargado">${items.map((it, i) => `<label title="${esc(it)}"><span>${esc(String(it).split(/[ .]/)[0])}</span><input type="text" inputmode="decimal" data-item="${i}" data-clave="${esc(a.clave)}" value="${esc(f.items?.[i] ?? '')}"></label>`).join('')}</div>` : ''}
+        ${enc ? itemsEncargadoHTML(a.clave, f) : ''}
         ${enc ? informeHTML(f) : ''}
         ${f.verComentario || f.comentario ? `<input type="text" class="comentario" data-comentario="${esc(a.clave)}" placeholder="Comentario" value="${esc(f.comentario || '')}">` : ''}
       </li>`;
@@ -157,6 +201,21 @@ export function vistaPractica(id) {
     $('#t-actual').textContent = actual ? `${modoEnc ? 'Encargado → ' : ''}${nombre(actual)}: ${textoActual(p.filas[actual] || {})}` : (modoEnc ? 'Nota del encargado: elige un alumno' : 'Elige un alumno');
     pintarTurno();
     enlazar();
+  }
+
+  function itemsEncargadoHTML(clave, f) {
+    const nC = N.notaEncargado(f.itemsClaude);
+    const nL = N.notaEncargado(f.items);
+    const nD = N.notaEncargadoDia(f);
+    return `<div class="tabla-notas items-enc"><table>
+      <thead><tr><th>Ítem (20 % cada uno)</th><th>Claude</th><th>Tú</th></tr></thead>
+      <tbody>${items.map((it, i) => `<tr><th scope="row">${esc(it)}${f.motivosClaude?.[i] ? `<small class="sub">${esc(f.motivosClaude[i])}</small>` : ''}</th>
+        <td class="calc">${f.itemsClaude?.[i] ?? '—'}</td>
+        <td><input type="text" inputmode="decimal" class="nota" data-item="${i}" data-clave="${esc(clave)}" value="${esc(f.items?.[i] ?? '')}" aria-label="${esc(it)}"></td></tr>`).join('')}</tbody>
+      <tfoot><tr><th>Media</th><td>${nC === null ? '—' : fmt(nC, 2)}</td><td>${nL === null ? '—' : fmt(nL, 2)}</td></tr>
+        <tr><th colspan="2">Nota del encargado este día (media de las dos, cuenta doble)</th><td><strong data-nota-dia>${nD === null ? '—' : fmt(nD, 2)}</strong></td></tr></tfoot>
+    </table></div>
+    <label class="campo"><span>Anotaciones</span><textarea rows="2" data-anot="${esc(clave)}" placeholder="Lo que quieras recordar de su día de encargado">${esc(f.anotaciones || '')}</textarea></label>`;
   }
 
   // ---------- Turno de encargado e informe ----------
@@ -264,10 +323,14 @@ export function vistaPractica(id) {
       const v = N.aNumero(inp.value);
       f.items[Number(inp.dataset.item)] = v !== null && v >= 0 && v <= 10 ? v : null;
       inp.classList.toggle('invalido', inp.value !== '' && f.items[Number(inp.dataset.item)] === null);
-      const caja = raiz().querySelector(`li[data-clave="${CSS.escape(inp.dataset.clave)}"] .caja-nota`);
+      const li = raiz().querySelector(`li[data-clave="${CSS.escape(inp.dataset.clave)}"]`);
+      const caja = li?.querySelector('.caja-nota');
       if (caja) caja.textContent = textoNota(f);
+      const nd = li?.querySelector('[data-nota-dia]');
+      if (nd) { const n = N.notaEncargadoDia(f); nd.textContent = n === null ? '—' : fmt(n, 2); }
       guardar();
     }));
+    $$('[data-anot]').forEach((t) => t.addEventListener('input', () => { fila(t.dataset.anot).anotaciones = t.value; guardar(); }));
   }
 
   $$('#teclado [data-n]').forEach((b) => b.addEventListener('click', () => {
@@ -728,6 +791,7 @@ export function vistaNotas() {
     <p class="ayuda">${esc(etiqueta(m.codigo))} · ${esc(m.nombre)} · ${esc(grupo(m.grupo)?.nombre || '')} · RA de esta evaluación: ${m.ra.filter((r) => r.ev === evNotas).map((r) => esc(r.codigo)).join(', ')}</p>
     <div class="botones dos">
       <a class="boton" href="#/evaluacion/${esc(m.codigo)}?ev=${evNotas}">Cálculo por CE y RA o por apartados (${evTexto(evNotas)})</a>
+      <a class="boton secundario" href="#/encargados/${esc(m.codigo)}?ev=${evNotas}">Prácticas del encargado (${evTexto(evNotas)})</a>
     </div>
     ${(() => {
       const exs = D.porTipo('examen').filter((x) => x.modulo === m.codigo && !x.modeloDe && (Number(x.ev) === evNotas || x.clase === 'final' || x.clase === 'extraordinaria'));
@@ -856,7 +920,7 @@ export function informesPendientesHTML() {
       if (f.rol !== 'encargado') continue;
       const plazo = E.plazoInforme(p.fecha, sesion?.fin);
       if (!f.informe) filas.push({ p, clave, texto: new Date() > plazo ? '<strong class="vencido">Fuera de plazo</strong>' : `Plazo hasta ${esc(plazo.toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}` });
-      else if (f.informe !== 'noEntregado' && N.notaEncargado(f.items) === null) filas.push({ p, clave, texto: 'Informe recibido: faltan ítems por poner' });
+      else if (f.informe !== 'noEntregado' && N.notaEncargadoDia(f) === null) filas.push({ p, clave, texto: 'Informe recibido: faltan ítems por poner' });
     }
   }
   if (!filas.length) return '';
