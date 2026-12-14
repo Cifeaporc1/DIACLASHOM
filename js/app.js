@@ -1,7 +1,7 @@
 // Interfaz de DIACLASHOM: acceso, marco, módulos, alumnos, ajustes y enrutado.
 import * as D from './datos.js';
 import { VERSION_APP, BLOQUEO_INACTIVIDAD } from './config.js';
-import { esc, pct, num, evTexto, modulo, grupo, alumnosDe, rutaActual, etiqueta, nombreHTML, nombresOcultos, alternarNombres } from './util.js';
+import { esc, pct, num, evTexto, modulo, modulos, grupo, alumnosDe, rutaActual, etiqueta, nombreHTML, nombresOcultos, alternarNombres } from './util.js';
 import * as Nombres from './nombres.js';
 import * as Agenda from './agenda.js';
 import * as Curso from './curso.js';
@@ -203,6 +203,7 @@ function vistaModulo(codigo) {
         <dt>Evaluaciones</dt><dd>${m.evaluaciones}</dd>
         <dt>Fase de centro / empresa</dt><dd>${pct(m.pesoFC)} / ${pct(m.pesoFE)}</dd>
         <dt>Libreta imprescindible para PP</dt><dd>${m.libretaImprescindible ? 'Sí' : 'No'}</dd>
+        <dt>Prácticas, libreta y actitud</dt><dd>${m.practicasComunes ? `Comunes con ${esc(modulos().filter((x) => x.grupo === m.grupo && x.practicasComunes && x.codigo !== m.codigo).map((x) => etiqueta(x.codigo)).join(' y ') || 'los otros módulos del grupo')}` : 'Solo de este módulo'}</dd>
         <dt>CE por instrumento</dt><dd>PE ${cuenta('PE')} · PP ${cuenta('PP')} · TP ${cuenta('TP')} · OD ${cuenta('OD')}</dd>
       </dl>
     </div>

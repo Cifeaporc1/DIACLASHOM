@@ -18,7 +18,7 @@ const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x) ? ''
 const MARCAS = { falta: 'F', justificada: 'J', noPreparado: 'NP' };
 
 export function practicasDe(mod, ev) {
-  return D.porTipo('practica').filter((p) => (p.modulos || []).includes(mod.codigo) && N.tocaEv(mod, (p.ces || []).filter((x) => x.modulo === mod.codigo).map((x) => x.codigo), ev));
+  return D.porTipo('practica').filter((p) => N.practicaEnEv(p, mod, ev, modulos()));
 }
 
 export function vistaEncargados(codigo, q = {}) {
@@ -29,7 +29,8 @@ export function vistaEncargados(codigo, q = {}) {
   const claves = E.ORDEN_DESCENDENTE[m.grupo] ? [...orden].reverse() : orden;
   const pr = practicasDe(m, ev);
   const { cols, filas } = matriz(pr, claves);
-  const sinCE = D.porTipo('practica').filter((p) => (p.modulos || []).includes(m.codigo) && !(p.ces || []).some((x) => x.modulo === m.codigo));
+  const comunes = N.modulosComunes(m.codigo, mods);
+  const sinCE = D.porTipo('practica').filter((p) => N.modulosDePractica(p, mods).includes(m.codigo) && !(p.ces || []).some((x) => comunes.includes(x.modulo)));
   const celda = (c, clave, k) => {
     const p = cols[k].p;
     if (c.marca === 'encargado') return `<td class="enc-dia">${fmt(c.enc) || '—'}</td><td class="enc-dia">${fmt(c.luis) || '—'}</td><td class="media enc-dia"><a href="#/practica/${esc(p.id)}">${fmt(c.media) || '—'}</a><small>×2</small></td>`;

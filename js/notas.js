@@ -263,6 +263,26 @@ export const MODELOS = { ce: 'Cálculo por CE y RA', apartados: 'Cálculo por ap
 
 const ceDe = (mod, codigo) => mod.ce.find((c) => c.codigo === codigo);
 export const tocaEv = (mod, codigos, ev) => (codigos || []).some((x) => Number(ceDe(mod, x)?.ev) === Number(ev));
+
+// Prácticas, libreta y actitud comunes (1.º: 1274 y 1276, 14-12-2026): los módulos del mismo grupo marcados con
+// `practicasComunes` comparten las prácticas (cuentan en todos aunque estén marcadas con uno solo) y la nota de actitud.
+export function modulosComunes(codigo, todos = []) {
+  const m = todos.find((x) => x.codigo === codigo);
+  if (!m?.practicasComunes) return [codigo];
+  return todos.filter((x) => x.grupo === m.grupo && x.practicasComunes).map((x) => x.codigo);
+}
+export const modulosDePractica = (p, todos = []) => [...new Set((p.modulos || []).flatMap((c) => modulosComunes(c, todos)))];
+// ¿La práctica cuenta en este módulo y evaluación? Entra si es del módulo (o de uno que comparte con él) y alguno de
+// sus CE (de cualquiera de esos módulos) es de esa evaluación.
+export function practicaEnEv(p, mod, ev, todos = [mod]) {
+  const base = { modulos: [...(p.modulos || []), ...(p.ces || []).map((x) => x.modulo)] };
+  const ms = modulosDePractica(base, todos.length ? todos : [mod]);
+  if (!ms.includes(mod.codigo)) return false;
+  return (p.ces || []).filter((x) => ms.includes(x.modulo)).some((x) => {
+    const mm = x.modulo === mod.codigo ? mod : todos.find((t) => t.codigo === x.modulo);
+    return !!mm && Number(ceDe(mm, x.codigo)?.ev) === Number(ev);
+  });
+}
 const media = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
 
 export function registroApartados(mod, ev, ctx) {
@@ -329,9 +349,11 @@ export function diagnosticoExamenes(mod, ev, ctx) {
 
 function partePracticas(mod, ev, clave, ctx) {
   const items = [];
+  const todos = ctx.modulos?.length ? ctx.modulos : [mod];
+  const comunes = modulosComunes(mod.codigo, todos);
   for (const p of ctx.practicas || []) {
-    const ces = (p.ces || []).filter((x) => x.modulo === mod.codigo).map((x) => x.codigo);
-    if (!tocaEv(mod, ces, ev)) continue;
+    if (!practicaEnEv(p, mod, ev, todos)) continue;
+    const ces = (p.ces || []).filter((x) => comunes.includes(x.modulo)).map((x) => (x.modulo === mod.codigo ? x.codigo : `${x.modulo} ${x.codigo}`));
     const f = p.filas?.[clave];
     const d = valorPractica(f);
     items.push({ id: p.id, tipo: 'practica', fecha: p.fecha, titulo: 'Práctica', ces, valor: d ? d.valor : null, peso: d ? d.peso : 0, motivo: d ? d.motivo : 'Sin nota', prof: d?.prof ?? null, enc: d?.enc ?? null, comentario: f?.comentario || '' });
@@ -386,11 +408,23 @@ export function notaApartados(mod, ev, clave, ctx) {
     libreta: parteLibreta(mod, ev, clave, ctx),
     actitud: parteActitud(mod, ev, clave, ctx),
   };
+  // Actitud común: si este módulo no la tiene puesta, vale la de otro módulo que comparte con él.
+  const filaActitud = () => {
+    if (fila.actitud?.nota !== undefined && fila.actitud?.nota !== null && fila.actitud?.nota !== '') return fila.actitud;
+    const todos = ctx.modulos?.length ? ctx.modulos : [mod];
+    for (const cod of modulosComunes(mod.codigo, todos)) {
+      if (cod === mod.codigo) continue;
+      const otra = (ctx.apartados || []).find((x) => x.modulo === cod && Number(x.ev) === Number(ev))?.filas?.[clave]?.actitud;
+      if (otra && aNumero(otra.nota) !== null) return otra;
+    }
+    return fila.actitud;
+  };
   const partes = PARTES.map((p) => {
     const c = calc[p.id];
-    const m = aNumero(fila[p.id]?.nota);
+    const fp = p.id === 'actitud' ? filaActitud() : fila[p.id];
+    const m = aNumero(fp?.nota);
     const manual = m === null ? null : Math.max(0, Math.min(10, m));
-    return { ...p, ...c, manual, valor: manual !== null ? manual : c.calculada, aclaracion: fila[p.id]?.aclaracion || '' };
+    return { ...p, ...c, manual, valor: manual !== null ? manual : c.calculada, aclaracion: fp?.aclaracion || '' };
   });
   let { real, boletin, completa } = totalPartes(partes);
   const faltas = faltasHasta(mod, ev, clave, ctx);
@@ -555,6 +589,7 @@ export function notaFinal(mod, clave, ctx) {
 // Contexto a partir de los registros guardados.
 export function contexto(porTipo, listas) {
   return {
+    modulos: porTipo('modulo'),
     practicas: porTipo('practica'),
     // La calificación de un examen de la app es siempre el examen teórico (prueba escrita), aunque se cambiara el instrumento a mano.
     calificaciones: porTipo('calificacion').map((c) => (c.examen && c.instrumento !== 'PE' ? { ...c, instrumento: 'PE', notaUnica: true } : c)),

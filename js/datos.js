@@ -341,6 +341,12 @@ export async function migrar() {
     listas.migraciones = [...(listas.migraciones || []), 'encargado-items-2026-12'];
     if (!cambios.includes(listas)) cambios.push(listas);
   }
+  // 1.º (14-12-2026): las prácticas, la libreta y la actitud sirven igual para 1274 y 1276.
+  if (!(listas.migraciones || []).includes('practicas-comunes-1-2026-12')) {
+    for (const m of porTipo('modulo')) if (['1274', '1276'].includes(m.codigo) && m.practicasComunes !== true) { m.practicasComunes = true; cambios.push(m); }
+    listas.migraciones = [...(listas.migraciones || []), 'practicas-comunes-1-2026-12'];
+    if (!cambios.includes(listas)) cambios.push(listas);
+  }
   if (cambios.length) await guardar(cambios);
 }
 

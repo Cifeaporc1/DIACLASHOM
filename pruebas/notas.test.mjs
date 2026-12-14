@@ -286,4 +286,30 @@ if (pp76) {
   ok('falta justificada = 5 con peso 1', [N.valorPractica({ asiste: 'justificada' }).valor, N.valorPractica({ asiste: 'justificada' }).peso].join(), '5,1');
 }
 
+// Prácticas, libreta y actitud comunes en 1.º (14-12-2026): 1274 y 1276 comparten prácticas y actitud
+{
+  const B='ALUPRIGASA1';
+  const g74 = { ...P.modulos.find(m=>m.codigo==='1274'), practicasComunes: true };
+  const g76 = { ...P.modulos.find(m=>m.codigo==='1276'), practicasComunes: true };
+  const ev1_74 = g74.ce.find(c=>c.instrumento==='PP' && c.ev===1).codigo;
+  const ev2_76 = g76.ce.find(c=>c.instrumento==='PP' && c.ev===2).codigo;
+  const pr = (id, modulos, ces, valor) => ({ id, fecha:id, modulos, ces, filas:{[B]:{valor}} });
+  const practicas = [pr('p1',['1274'],[{modulo:'1274',codigo:ev1_74}],8), pr('p2',['1276'],[{modulo:'1276',codigo:ev2_76}],4), pr('p3',['1276'],[],10)];
+  const c = { apartadosLibreta, modulos:[g74,g76], practicas, calificaciones:[], libretas:[], apartados:[{modulo:'1274',ev:1,filas:{[B]:{actitud:{nota:7,aclaracion:'x'}}}}] };
+  const parte = (m, ev, id) => N.notaApartados(m, ev, B, c).partes.find(p=>p.id===id);
+  ok('práctica marcada solo 1274 cuenta en prácticas de 1276 (1.ª ev)', parte(g76,1,'practicas').calculada, 8);
+  ok('práctica de 1276 con CE de 2.ª ev cuenta en 1274 2.ª ev', parte(g74,2,'practicas').calculada, 4);
+  ok('práctica sin CE no cuenta', parte(g74,1,'practicas').items.length, 1);
+  ok('actitud puesta en 1274 vale en 1276', parte(g76,1,'actitud').valor, 7);
+  ok('…con su aclaración', parte(g76,1,'actitud').aclaracion, 'x');
+  c.apartados.push({modulo:'1276',ev:1,filas:{[B]:{actitud:{nota:5}}}});
+  ok('si 1276 tiene la suya, vale la suya', parte(g76,1,'actitud').valor, 5);
+  // sin la marca, cada módulo va por su lado (como antes)
+  const s74 = { ...g74, practicasComunes:false }, s76 = { ...g76, practicasComunes:false };
+  const c2 = { ...c, modulos:[s74,s76], apartados:[c.apartados[0]] };
+  ok('sin marcar comunes: la de 1274 no cuenta en 1276', N.notaApartados(s76,1,B,c2).partes.find(p=>p.id==='practicas').calculada, null);
+  ok('sin marcar comunes: la actitud no se comparte', N.notaApartados(s76,1,B,c2).partes.find(p=>p.id==='actitud').valor, null);
+  ok('modulosComunes', N.modulosComunes('1276',[g74,g76,m79]).join(), '1274,1276');
+}
+
 console.log(fallos? `\n${fallos} FALLOS` : '\nTodas las pruebas correctas');

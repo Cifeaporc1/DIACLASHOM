@@ -79,6 +79,7 @@
  "modulos": [
   {
    "codigo": "1274",
+   "practicasComunes": true,
    "nombre": "Organización y control de la reproducción y cría",
    "grupo": "G1",
    "horas": 224,
@@ -814,6 +815,7 @@
   },
   {
    "codigo": "1276",
+   "practicasComunes": true,
    "nombre": "Gestión de la recría de caballos",
    "grupo": "G1",
    "horas": 128,

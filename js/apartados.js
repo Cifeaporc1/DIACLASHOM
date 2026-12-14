@@ -36,6 +36,29 @@ async function crearRegistro(m, ev) {
   return r;
 }
 
+// Lo que vale ahora la actitud del alumno (la suya o la del módulo con el que comparte), para no perder nada al copiarla.
+function actitudActual(m, ev, clave, c) {
+  const p = N.notaApartados(m, ev, clave, c).partes.find((x) => x.id === 'actitud');
+  const a = {};
+  if (p.manual !== null) a.nota = p.manual;
+  if (p.aclaracion) a.aclaracion = p.aclaracion;
+  return a;
+}
+
+// Actitud común (1.º): la nota de faltas y actitud puesta en un módulo se copia a los que comparten prácticas con él.
+async function copiarActitud(m, ev, reg, claves) {
+  const otros = N.modulosComunes(m.codigo, modulos()).filter((c) => c !== m.codigo).map(modulo).filter(Boolean);
+  for (const om of otros) {
+    const r = await asegurarRegistro(om, ev);
+    for (const clave of claves) {
+      const act = reg.filas?.[clave]?.actitud;
+      const fl = (r.filas[clave] = r.filas[clave] || {});
+      if (act && Object.keys(act).length) fl.actitud = { ...act }; else delete fl.actitud;
+    }
+    await D.guardar(r);
+  }
+}
+
 function marcasDeModulo(codigoModulo, clave) {
   const r = { destaca: 0, mal: 0, ausente: 0 };
   for (const s of D.porTipo('sesion')) if (s.modulos?.includes(codigoModulo) && s.marcas?.[clave]) r[s.marcas[clave]]++;
@@ -108,7 +131,12 @@ export function vistaEvaluacion(codigoModulo, q) {
 
   const aviso = $('#guardado');
   let reg = null;
-  const guardar = diferido(async () => { await D.guardar(reg); aviso.textContent = `Guardado ${ahoraTexto()}.`; }, 600);
+  const tocadas = new Set();
+  const guardar = diferido(async () => {
+    await D.guardar(reg);
+    if (tocadas.size) { await copiarActitud(m, ev, reg, [...tocadas]); tocadas.clear(); }
+    aviso.textContent = `Guardado ${ahoraTexto()}.`;
+  }, 600);
 
   $$('[data-modelo]').forEach((b) => b.addEventListener('click', async () => {
     reg = await asegurarRegistro(m, ev);
@@ -124,8 +152,9 @@ export function vistaEvaluacion(codigoModulo, q) {
     reg = await asegurarRegistro(m, ev);
     const clave = inp.dataset.actitud;
     const fl = (reg.filas[clave] = reg.filas[clave] || {});
-    fl.actitud = { ...(fl.actitud || {}) };
+    fl.actitud = { ...(fl.actitud?.nota !== undefined ? fl.actitud : { ...actitudActual(m, ev, clave, ctx()), ...(fl.actitud || {}) }) };
     if (inp.value === '') delete fl.actitud.nota; else fl.actitud.nota = v;
+    tocadas.add(clave);
     const b = N.notaBoletin(m, ev, clave, ctx());
     const tr = inp.closest('tr');
     tr.querySelector('[data-ap]').innerHTML = `${fmt(b.ap.real)}${b.ap.real !== null && !b.ap.completa ? '<small>*</small>' : ''}`;
@@ -217,10 +246,17 @@ export function vistaApartadosAlumno(codigoModulo, clave, q) {
 
   const aviso = $('#guardado');
   let reg = null;
-  const guardar = diferido(async () => { await D.guardar(reg); aviso.textContent = `Guardado ${ahoraTexto()}.`; }, 600);
+  let actitudTocada = false;
+  const guardar = diferido(async () => {
+    await D.guardar(reg);
+    if (actitudTocada) { await copiarActitud(m, ev, reg, [clave]); actitudTocada = false; }
+    aviso.textContent = `Guardado ${ahoraTexto()}.`;
+  }, 600);
   const fila = async (parte) => {
+    if (parte === 'actitud') actitudTocada = true;
     reg = await asegurarRegistro(m, ev);
     const fl = (reg.filas[clave] = reg.filas[clave] || {});
+    if (parte === 'actitud' && fl.actitud?.nota === undefined) fl.actitud = { ...actitudActual(m, ev, clave, ctx()), ...(fl.actitud || {}) };
     fl[parte] = { ...(fl[parte] || {}) };
     return fl[parte];
   };

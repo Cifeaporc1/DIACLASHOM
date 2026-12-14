@@ -91,7 +91,7 @@ export function vistaPractica(id) {
   marco(`Práctica · ${fechaCorta(p.fecha)}`, `
     <div class="tarjeta">
       <div class="campo"><span>CE de ejecución práctica (PP) de esta práctica</span><div id="ces" class="ces-elegir"></div></div>
-      <p class="ayuda" style="margin:0">${p.modulos.length > 1 ? 'Práctica común: las notas cuentan en los CE de los dos módulos.' : 'Las notas cuentan en los CE marcados.'}</p>
+      <p class="ayuda" style="margin:0">${N.modulosDePractica(p, modulos()).length > 1 ? `Práctica común (${esc(N.modulosDePractica(p, modulos()).join(' y '))}): la nota cuenta en la parte de prácticas de todos esos módulos; en el cálculo por CE, en los CE marcados de cada uno. La evaluación la deciden sus CE.` : 'Las notas cuentan en los CE marcados.'}</p>
     </div>
     <div class="tarjeta turno" id="turno"></div>
     <details class="tarjeta plegable" id="d-informe" ${p.informeClaude ? '' : ''}>
@@ -132,14 +132,14 @@ export function vistaPractica(id) {
   }, 500);
 
   selectorCE({
-    caja: $('#ces'), mods: p.modulos, filtro: (c) => c.instrumento === 'PP', elegidos: p.ces, utInicial: p.ut, alCambiar: guardar,
+    caja: $('#ces'), mods: N.modulosDePractica(p, modulos()), filtro: (c) => c.instrumento === 'PP', elegidos: p.ces, utInicial: p.ut, alCambiar: guardar,
   });
 
   const alumnos = alumnosDe(p.grupo);
   const fila = (clave) => (p.filas[clave] = p.filas[clave] || {});
 
   // ---------- Informe del encargado leído por Claude ----------
-  const datosInforme = () => ({ p, alumnos: alumnos.map((a) => a.clave), modulos: p.modulos.map(modulo).filter(Boolean) });
+  const datosInforme = () => ({ p, alumnos: alumnos.map((a) => a.clave), modulos: N.modulosDePractica(p, modulos()).map(modulo).filter(Boolean) });
   $('#b-pet-inf').addEventListener('click', async () => {
     const enc = alumnos.find((a) => p.filas[a.clave]?.rol === 'encargado');
     if (!enc) { $('#a-inf').innerHTML = '<span class="vencido">Marca primero al encargado (★).</span>'; return; }
