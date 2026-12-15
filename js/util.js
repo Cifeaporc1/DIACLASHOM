@@ -144,7 +144,12 @@ export function nombreHTML(clave) {
   const a = alumno(clave);
   const n = nombre(clave);
   if (n === clave || !a) return esc(clave);
-  return `${esc(n)} <small class="clave-peq">${a.orden}</small>`;
+  return `${esc(n)} <small class="clave-peq">${a.orden}${a.nre ? ` · NRE ${esc(a.nre)}` : ''}</small>`;
+}
+// NRE (Número Regional de Estudiante), cifrado en el registro del alumno. Se oculta con los nombres.
+export function nreDe(clave) {
+  const a = alumno(clave);
+  return !a || nombresOcultos() ? '' : a.nre || '';
 }
 export function compararNombres(x, y) {
   const c = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { sensitivity: 'base' });

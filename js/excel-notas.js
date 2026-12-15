@@ -26,7 +26,7 @@ export const TABLAS = [
 ];
 
 function alumnoCols(clave, conNombres) {
-  return conNombres ? { Clave: clave, Alumno: nombreCompleto(alumno(clave)) || clave } : { Alumno: clave };
+  return conNombres ? { Clave: clave, Alumno: nombreCompleto(alumno(clave)) || clave, NRE: alumno(clave)?.nre || '' } : { Alumno: clave };
 }
 
 // Devuelve [nombreHoja, filas] de una tabla. Las filas son objetos {columna: valor}.

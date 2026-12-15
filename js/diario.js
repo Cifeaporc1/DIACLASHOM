@@ -7,7 +7,7 @@ import { botonGrupos } from './grupos.js';
 import {
   esc, hoyISO, aFecha, fechaLarga, fechaCorta, minutos, hhmm, horaInput, horaCorta,
   modulo, grupo, grupos, modulos, modulosDeGrupo, alumnosDe, alumno, utsDe, listas,
-  ir, primeraLinea, diferido, etiqueta, etiquetas, nombre, nombreHTML, nombreCortoHTML,
+  ir, primeraLinea, diferido, etiqueta, etiquetas, nombre, nombreHTML, nombreCortoHTML, nombresOcultos,
 } from './util.js';
 
 let marco = null;
@@ -512,19 +512,21 @@ export function vistaAlumno(clave) {
         <dt>Clave</dt><dd>${esc(a.clave)}</dd>
         <dt>Grupo</dt><dd>${esc(grupo(a.grupo)?.nombre || '')}</dd>
         <dt>Número de lista</dt><dd>${a.orden}</dd>
+        ${!nombresOcultos() ? `<dt>NRE</dt><dd>${a.nre ? esc(a.nre) : '<span class="sub" style="display:inline">sin NRE</span>'}</dd>` : ''}
         <dt>Módulos</dt><dd>${mods.map((m) => esc(etiqueta(m.codigo))).join(' · ')}</dd>
       </dl>
     </div>
 
     <details class="tarjeta editar-nombre">
-      <summary>Editar nombre</summary>
+      <summary>Editar nombre y NRE</summary>
       <form id="f-nombre" class="formulario" style="margin-top:12px">
         <div class="rejilla-2">
           <label class="campo"><span>Primer apellido</span><input type="text" name="apellido1" value="${esc(a.apellido1 || '')}"></label>
           <label class="campo"><span>Segundo apellido</span><input type="text" name="apellido2" value="${esc(a.apellido2 || '')}"></label>
         </div>
         <label class="campo"><span>Nombre</span><input type="text" name="nombre" value="${esc(a.nombre || '')}"></label>
-        <button class="boton" type="submit">Guardar nombre</button>
+        <label class="campo"><span>NRE (Número Regional de Estudiante)</span><input type="text" name="nre" inputmode="numeric" value="${esc(a.nre || '')}"></label>
+        <button class="boton" type="submit">Guardar nombre y NRE</button>
       </form>
     </details>
 
@@ -559,6 +561,9 @@ export function vistaAlumno(clave) {
     a.apellido1 = fd.get('apellido1').trim();
     a.apellido2 = fd.get('apellido2').trim();
     a.nombre = fd.get('nombre').trim();
+    const nre = String(fd.get('nre') || '').replace(/[\s.]/g, '');
+    if (nre && !/^\d{4,12}$/.test(nre)) { alert('El NRE debe ser un número.'); return; }
+    a.nre = nre;
     await D.guardar(a);
     vistaAlumno(clave);
   });
