@@ -192,9 +192,14 @@ export function construirHojas(opciones = {}) {
 }
 
 export async function descargarExcel(opciones = {}) {
+  await escribirLibro(construirHojas(opciones), `diaclashom-${hoyISO()}${opciones.conNombres ? '-con-nombres' : ''}.xlsx`);
+}
+
+// Escribe y descarga un libro de Excel: una hoja por cada [nombre, filas].
+export async function escribirLibro(hojas, nombreArchivo) {
   const XLSX = await cargarSheetJS();
   const libro = XLSX.utils.book_new();
-  for (const [nombre, filas] of construirHojas(opciones)) {
+  for (const [nombre, filas] of hojas) {
     const hoja = filas.length ? XLSX.utils.json_to_sheet(filas) : XLSX.utils.aoa_to_sheet([['Sin datos todavía']]);
     // Las fechas (AAAA-MM-DD) pasan a fecha de Excel, para ordenar y filtrar por fecha.
     for (const [ref, celda] of Object.entries(hoja)) {
@@ -208,7 +213,7 @@ export async function descargarExcel(opciones = {}) {
         return { wch: Math.min(60, Math.max(8, largo + 2)) };
       });
     }
-    XLSX.utils.book_append_sheet(libro, hoja, nombre.slice(0, 31));
+    XLSX.utils.book_append_sheet(libro, hoja, nombre.replace(/[\\/?*[\]:]/g, '-').slice(0, 31));
   }
-  XLSX.writeFile(libro, `diaclashom-${hoyISO()}${opciones.conNombres ? '-con-nombres' : ''}.xlsx`, { compression: true });
+  XLSX.writeFile(libro, nombreArchivo, { compression: true });
 }

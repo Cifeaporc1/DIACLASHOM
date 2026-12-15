@@ -5,9 +5,10 @@ import * as N from './notas.js';
 import * as Cierre from './cierre.js';
 import * as E from './encargado.js';
 import * as IE from './informe-encargado.js';
+import * as XN from './excel-notas.js';
 import { botonGrupos } from './grupos.js';
 import {
-  esc, num, hoyISO, fechaCorta, modulo, grupo, modulos, alumnosDe, alumno, utsDe, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML, nombreCortoHTML,
+  esc, num, hoyISO, fechaCorta, modulo, grupo, modulos, nombresOcultos, alumnosDe, alumno, utsDe, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML, nombreCortoHTML,
 } from './util.js';
 
 let marco = null;
@@ -822,6 +823,14 @@ export function vistaNotas() {
       </tr>`).join('')}</tbody>
     </table></div>
     <p class="ayuda">Al boletín de esta evaluación va el ${modelo === 'apartados' ? 'cálculo por apartados' : 'cálculo por CE y RA'}; se cambia en «Cálculo por CE y RA o por apartados». * Provisional: faltan CE por calificar (o algún apartado). NE: ha superado el límite de faltas (${num(N.limiteFaltas(m))} h) o no ha entregado la libreta. Toca un alumno para ver el detalle y poner el ajuste de actitud.</p>
+    <details class="tarjeta" id="d-excel">
+      <summary><strong>Descargar en Excel</strong> <span class="sub" style="display:inline">${esc(etiqueta(m.codigo))} · ${evTexto(evNotas)}</span></summary>
+      <label class="casilla" style="margin:10px 0"><input type="checkbox" id="x-nombres" ${nombresOcultos() ? '' : 'checked'}> Con los nombres de los alumnos (si no, solo las claves)</label>
+      <button class="boton" type="button" data-xls="">Todas las tablas en un archivo (una hoja por tabla)</button>
+      <p class="ayuda" style="margin:10px 0 6px">O cada tabla en su propio archivo:</p>
+      <div class="botones dos">${XN.TABLAS.map(([id, t]) => `<button class="boton secundario" type="button" data-xls="${esc(id)}">${esc(t)}</button>`).join('')}</div>
+      <p class="ayuda" style="margin:8px 0 0">El Excel se hace en este aparato. Con nombres, el archivo lleva datos de los alumnos: guárdalo con cuidado.</p>
+    </details>
     <h2>Calificaciones de esta evaluación</h2>
     <div class="tarjeta">${evaluables.length ? `<ul class="lista">${evaluables.map((x) => `<li><a href="${esc(x.href)}"><span class="crece">${esc(fechaCorta(x.fecha))} · ${esc(x.titulo)}<span class="sub">${esc(x.sub)}</span></span></a></li>`).join('')}</ul>` : '<p class="vacio">Todavía ninguna. Las prácticas se califican desde cada sesión.</p>'}</div>
   `, { pestana: 'notas' });
@@ -830,6 +839,12 @@ export function vistaNotas() {
   $('#b-cal').addEventListener('click', () => nuevaCalificacion({ modulo: m.codigo }));
   $('#b-lib').addEventListener('click', () => abrirLibreta(m.grupo, evNotas));
   $('#b-faltas').addEventListener('click', () => Cierre.abrirFaltas(m.codigo, evNotas));
+  $$('[data-xls]').forEach((b) => b.addEventListener('click', async () => {
+    const texto = b.textContent;
+    b.disabled = true; b.textContent = 'Preparando el Excel…';
+    try { await XN.descargar(m.codigo, evNotas, b.dataset.xls || null, { conNombres: $('#x-nombres').checked }); } catch (e) { alert(`No se ha podido generar el Excel: ${e.message}`); }
+    b.disabled = false; b.textContent = texto;
+  }));
   $$('tr[data-ir]').forEach((tr) => tr.addEventListener('click', (ev) => { if (ev.target.tagName !== 'A') ir(tr.dataset.ir); }));
 }
 
