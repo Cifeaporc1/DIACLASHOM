@@ -7,7 +7,7 @@ import { botonGrupos } from './grupos.js';
 import {
   esc, hoyISO, aFecha, fechaLarga, fechaCorta, minutos, hhmm, horaInput, horaCorta,
   modulo, grupo, grupos, modulos, modulosDeGrupo, alumnosDe, alumno, utsDe, listas,
-  ir, primeraLinea, diferido, etiqueta, etiquetas, nombre, nombreHTML, nombreCortoHTML, nombresOcultos,
+  ir, primeraLinea, diferido, etiqueta, etiquetas, nombre, nombreHTML, nombreCortoHTML, nombresOcultos, franja,
 } from './util.js';
 
 let marco = null;
@@ -177,7 +177,7 @@ function tarjetaSesion(s) {
   const marcas = Object.values(s.marcas || {});
   const cuenta = (k) => marcas.filter((x) => x === k).length;
   const resumenMarcas = MARCAS.map(([k, , simbolo]) => (cuenta(k) ? `${simbolo}${cuenta(k)}` : '')).filter(Boolean).join(' ');
-  return `<a class="tarjeta" href="#/sesion/${esc(s.id)}">
+  return `<a class="tarjeta" href="#/sesion/${esc(s.id)}"${franja(s.modulos)}>
     <div class="fila">
       <span class="titulo crece">${esc(fechaCorta(s.fecha))}${s.inicio ? ` · ${esc(horaCorta(s.inicio))}` : ''} · ${esc(etiquetas(s.modulos) || 'Sin módulo')}</span>
       <span class="chip ${s.clase === 'salida' ? '' : 'neutro'}">${esc(nombreTipo(s.clase))}</span>

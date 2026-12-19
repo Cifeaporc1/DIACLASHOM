@@ -1,7 +1,8 @@
 // Interfaz de DIACLASHOM: acceso, marco, módulos, alumnos, ajustes y enrutado.
 import * as D from './datos.js';
 import { VERSION_APP, BLOQUEO_INACTIVIDAD } from './config.js';
-import { esc, pct, num, evTexto, modulo, modulos, grupo, alumnosDe, rutaActual, etiqueta, nombreHTML, nombresOcultos, alternarNombres } from './util.js';
+import { esc, pct, num, evTexto, modulo, modulos, modulosDeGrupo, grupo, alumnosDe, rutaActual, etiqueta, nombreHTML, nombresOcultos, alternarNombres, fijarModulos, modulosDePantalla, colorModulo, franja, puntoModulo } from './util.js';
+import * as N from './notas.js';
 import * as Nombres from './nombres.js';
 import * as Agenda from './agenda.js';
 import * as Curso from './curso.js';
@@ -143,8 +144,11 @@ function estadoSync() {
 function marco(titulo, cuerpo, { volver = null, pestana = null, editable = false } = {}) {
   pantallaEditable = editable;
   const s = estadoSync();
+  const mp = modulosDePantalla();
+  const colores = mp.map(colorModulo);
+  const banda = colores.length ? `linear-gradient(90deg, ${colores.map((c, i) => `var(--col-${c}) ${(i * 100) / colores.length}% ${((i + 1) * 100) / colores.length}%`).join(', ')})` : '';
   raiz.innerHTML = `
-    <div class="marco">
+    <div class="marco"${colores.length === 1 ? ` data-color="${colores[0]}"` : ''}${banda ? ` style="--banda: ${banda}"` : ''}>
       <header class="cabecera">
         <div class="barra-marca">
           <a href="#/hoy" class="marca-mini"><img src="iconos/logo-mini.png" alt="" width="40" height="40"><span>DIACLASHOM</span></a>
@@ -154,7 +158,9 @@ function marco(titulo, cuerpo, { volver = null, pestana = null, editable = false
         <div class="barra-titulo">
           ${volver ? `<button class="volver" type="button" aria-label="Volver" data-volver="${esc(volver)}">‹</button>` : ''}
           <h1>${esc(titulo)}</h1>
+          ${mp.map((c) => `<span class="chip-modulo" data-color="${colorModulo(c)}">${esc(etiqueta(c))}</span>`).join('')}
         </div>
+        ${banda ? '<div class="banda-modulo" aria-hidden="true"></div>' : ''}
       </header>
       <main>${cuerpo}</main>
       <nav class="navegacion" aria-label="Secciones"><div class="dentro">
@@ -171,7 +177,7 @@ function marco(titulo, cuerpo, { volver = null, pestana = null, editable = false
 function vistaModulos() {
   const mods = D.porTipo('modulo').sort((a, b) => a.grupo.localeCompare(b.grupo) || a.codigo.localeCompare(b.codigo));
   marco('Módulos', mods.map((m) => `
-    <a class="tarjeta" href="#/modulo/${esc(m.codigo)}">
+    <a class="tarjeta" href="#/modulo/${esc(m.codigo)}"${franja([m.codigo])}>
       <div class="fila"><span class="titulo crece">${esc(etiqueta(m.codigo))} · ${esc(m.nombre)}</span><span class="chip">${esc(grupo(m.grupo)?.nombre || '')}</span></div>
       <div class="sub">${m.ra.length} RA · ${m.ce.length} CE · ${m.evaluaciones} evaluaciones · ${num(m.horas)} h</div>
     </a>`).join('') || '<p class="vacio">No hay módulos cargados.</p>', { pestana: 'ajustes' });
@@ -323,13 +329,30 @@ async function descargarCopia() {
 
 // ---------- Enrutado ----------
 
+// Módulo o módulos de los que trata cada pantalla, para pintarla con su color.
+function modulosDeRuta(ruta, param) {
+  const segs = location.hash.split('?')[0].split('/').slice(2).map(decodeURIComponent);
+  const r = param ? D.obtener(param) : null;
+  const delGrupo = (g) => modulosDeGrupo(g).map((m) => m.codigo);
+  switch (ruta) {
+    case 'evaluacion': case 'encargados': case 'material': case 'modulo': case 'final': return [param];
+    case 'apartados-alumno': case 'final-alumno': case 'nota-alumno': return [segs[0]];
+    case 'faltas': case 'calificacion': case 'examen': case 'correccion': case 'documento': return r?.modulo ? [r.modulo] : [];
+    case 'practica': return r ? N.modulosDePractica(r, modulos()) : [];
+    case 'sesion': return r?.modulos || [];
+    case 'libreta': case 'revision': return r?.grupo ? delGrupo(r.grupo) : [];
+    default: return [];
+  }
+}
+
 let pintando = false;
 async function pintar() {
   if (pintando) return;
   pintando = true;
   try {
-    if (!D.desbloqueado()) return await pintarAcceso();
+    if (!D.desbloqueado()) { fijarModulos([]); return await pintarAcceso(); }
     const { ruta, param, q } = rutaActual();
+    fijarModulos(modulosDeRuta(ruta, param));
     switch (ruta) {
       case 'diario': return Diario.vistaDiario();
       case 'sesion': return Diario.vistaSesion(param);

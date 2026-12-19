@@ -109,6 +109,29 @@ export function etiquetas(codigos, sep = ' + ') {
   return (codigos || []).map(etiqueta).join(sep);
 }
 
+// Color de cada módulo (los del horario): OCRC azul, GRC naranja, SG verde. Se puede cambiar con el campo
+// `color` del módulo (azul, naranja, verde, morado, rojo, gris).
+const COLOR_POR_CODIGO = { 1274: 'azul', 1276: 'naranja', 1279: 'verde' };
+export const COLORES = ['azul', 'naranja', 'verde', 'morado', 'rojo', 'gris'];
+export function colorModulo(codigo) {
+  const c = modulo(codigo)?.color || COLOR_POR_CODIGO[codigo] || 'gris';
+  return COLORES.includes(c) ? c : 'gris';
+}
+// Módulos de la pantalla que se está viendo (los pinta el marco: franja de color y etiqueta arriba).
+let modulosPantalla = [];
+export function fijarModulos(codigos) { modulosPantalla = [...new Set((codigos || []).filter((c) => modulo(c)))]; }
+export const modulosDePantalla = () => modulosPantalla;
+// Atributos para pintar una tarjeta con la franja de sus módulos (uno o dos colores).
+export function franja(codigos) {
+  const cs = [...new Set((codigos || []).filter(Boolean))].map(colorModulo);
+  if (!cs.length) return '';
+  const paso = 100 / cs.length;
+  const grad = cs.map((c, i) => `var(--col-${c}) ${i * paso}% ${(i + 1) * paso}%`).join(', ');
+  return ` data-franja style="--franja: linear-gradient(${grad})"`;
+}
+// Punto de color delante del nombre de un módulo.
+export const puntoModulo = (codigo) => `<i class="punto-mod" data-color="${colorModulo(codigo)}" aria-hidden="true"></i>`;
+
 // ---------- Nombres de alumnos ----------
 // Los nombres viven cifrados en el registro de cada alumno (apellido1, apellido2, nombre).
 // La clave (ALUPRIGASA1…) sigue siendo el identificador interno de todo lo apuntado.

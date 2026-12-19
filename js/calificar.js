@@ -8,7 +8,7 @@ import * as IE from './informe-encargado.js';
 import * as XN from './excel-notas.js';
 import { botonGrupos } from './grupos.js';
 import {
-  esc, num, hoyISO, fechaCorta, modulo, grupo, modulos, nombresOcultos, alumnosDe, alumno, utsDe, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML, nombreCortoHTML,
+  esc, num, hoyISO, fechaCorta, modulo, grupo, modulos, nombresOcultos, fijarModulos, colorModulo, puntoModulo, alumnosDe, alumno, utsDe, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML, nombreCortoHTML,
 } from './util.js';
 
 let marco = null;
@@ -775,6 +775,7 @@ export function vistaNotas() {
   const mods = modulos();
   if (!modNotas || !modulo(modNotas)) modNotas = mods[0]?.codigo;
   const m = modulo(modNotas);
+  fijarModulos([m.codigo]);
   if (evNotas > m.evaluaciones) evNotas = 1;
   const c = ctx();
   const filas = alumnosDe(m.grupo).map((a) => { const b = N.notaBoletin(m, evNotas, a.clave, c); return { a, e: b.ce, b }; });
@@ -787,7 +788,7 @@ export function vistaNotas() {
   ].sort((x, y) => y.fecha.localeCompare(x.fecha));
 
   marco('Notas', `
-    <div class="segmento">${mods.map((x) => `<button type="button" data-mod="${esc(x.codigo)}" class="${x.codigo === m.codigo ? 'activo' : ''}">${esc(etiqueta(x.codigo))}</button>`).join('')}</div>
+    <div class="segmento">${mods.map((x) => `<button type="button" data-mod="${esc(x.codigo)}" data-color="${colorModulo(x.codigo)}" class="${x.codigo === m.codigo ? 'activo' : ''}">${puntoModulo(x.codigo)}${esc(etiqueta(x.codigo))}</button>`).join('')}</div>
     <div class="segmento">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<button type="button" data-ev="${n}" class="${n === evNotas ? 'activo' : ''}">${evTexto(n)}</button>`).join('')}</div>
     <p class="ayuda">${esc(etiqueta(m.codigo))} · ${esc(m.nombre)} · ${esc(grupo(m.grupo)?.nombre || '')} · RA de esta evaluación: ${m.ra.filter((r) => r.ev === evNotas).map((r) => esc(r.codigo)).join(', ')}</p>
     <div class="botones dos">

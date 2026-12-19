@@ -732,3 +732,45 @@ mark { background: #ffe680; color: inherit; border-radius: 2px; padding: 0 1px; 
 .items-enc thead th:first-child { width: auto; }
 .items-enc thead th:nth-child(2), .items-enc thead th:nth-child(3) { width: 4.4em; padding-left: 2px; padding-right: 2px; }
 .items-enc input.nota { width: 3.4em; max-width: 100%; padding: 4px; text-align: center; }
+
+/* ---------- Colores de módulo (0.28): OCRC azul, GRC naranja, SG verde, como en el horario ---------- */
+:root {
+  --col-azul: #8eb4f4; --col-azul-fuerte: #2457a8; --col-azul-suave: #e7effd;
+  --col-naranja: #ffb000; --col-naranja-fuerte: #a14a00; --col-naranja-suave: #fff1d6;
+  --col-verde: #92d050; --col-verde-fuerte: #3b7a1c; --col-verde-suave: #ecf6e2;
+  --col-morado: #b9a3f0; --col-morado-fuerte: #5b3fb0; --col-morado-suave: #efe9fd;
+  --col-rojo: #f29a94; --col-rojo-fuerte: #a3271f; --col-rojo-suave: #fbe6e4;
+  --col-gris: #c9c9c9; --col-gris-fuerte: #4f5752; --col-gris-suave: #ecebe6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --col-azul-fuerte: #9fc2ff; --col-azul-suave: #1b2940;
+    --col-naranja-fuerte: #ffc35a; --col-naranja-suave: #3a2a10;
+    --col-verde-fuerte: #a9dc7c; --col-verde-suave: #1f3218;
+    --col-morado-fuerte: #c8b6ff; --col-morado-suave: #2a2240;
+    --col-rojo-fuerte: #f2938b; --col-rojo-suave: #3d2422;
+    --col-gris-fuerte: #c3cbc5; --col-gris-suave: #2c332e;
+  }
+}
+/* La pantalla de un módulo toma su color: botones, enlaces, pestaña activa y un fondo muy suave. */
+.marco[data-color="azul"] { --acento: var(--col-azul-fuerte); --acento-suave: var(--col-azul-suave); }
+.marco[data-color="naranja"] { --acento: var(--col-naranja-fuerte); --acento-suave: var(--col-naranja-suave); }
+.marco[data-color="verde"] { --acento: var(--col-verde-fuerte); --acento-suave: var(--col-verde-suave); }
+.marco[data-color="morado"] { --acento: var(--col-morado-fuerte); --acento-suave: var(--col-morado-suave); }
+.marco[data-color="rojo"] { --acento: var(--col-rojo-fuerte); --acento-suave: var(--col-rojo-suave); }
+.marco[data-color="gris"] { --acento: var(--col-gris-fuerte); --acento-suave: var(--col-gris-suave); }
+.marco[data-color] main { background: linear-gradient(var(--acento-suave), transparent 220px); }
+.banda-modulo { height: 6px; margin: 10px -16px -10px; background: var(--banda); }
+.chip-modulo, .punto-mod { --c: var(--col-gris); --cf: var(--col-gris-fuerte); }
+[data-color="azul"] { --c: var(--col-azul); --cf: var(--col-azul-fuerte); }
+[data-color="naranja"] { --c: var(--col-naranja); --cf: var(--col-naranja-fuerte); }
+[data-color="verde"] { --c: var(--col-verde); --cf: var(--col-verde-fuerte); }
+[data-color="morado"] { --c: var(--col-morado); --cf: var(--col-morado-fuerte); }
+[data-color="rojo"] { --c: var(--col-rojo); --cf: var(--col-rojo-fuerte); }
+[data-color="gris"] { --c: var(--col-gris); --cf: var(--col-gris-fuerte); }
+.chip-modulo { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--c); color: #1f2a22; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.02em; }
+.punto-mod { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: 0.02em; flex: none; }
+.segmento [data-color].activo { background: var(--cf); border-color: var(--cf); }
+.segmento [data-color].activo .punto-mod { box-shadow: 0 0 0 2px var(--superficie); }
+/* Tarjetas con la franja de su módulo (o de sus dos módulos, en las comunes) a la izquierda. */
+[data-franja] { background-image: var(--franja); background-size: 6px 100%; background-repeat: no-repeat; padding-left: 20px; }

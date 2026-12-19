@@ -5,7 +5,7 @@ import * as D from './datos.js';
 import * as N from './notas.js';
 import { revisionesAlumno } from './calificar.js';
 import { repararCalificaciones } from './correccion.js';
-import { esc, num, fechaCorta, modulo, modulos, alumnosDe, alumno, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML } from './util.js';
+import { esc, num, fechaCorta, modulo, modulos, alumnosDe, alumno, listas, ir, diferido, evTexto, etiqueta, nombre, nombreHTML, colorModulo, puntoModulo } from './util.js';
 
 let marco = null;
 export function configurar(opciones) {
@@ -87,7 +87,7 @@ export function vistaEvaluacion(codigoModulo, q) {
   const ruta = (mod, e) => `#/evaluacion/${esc(mod)}?ev=${e}`;
 
   marco(`Evaluación · ${etiqueta(m.codigo)}`, `
-    <div class="segmento">${mods.map((x) => `<a href="${ruta(x.codigo, 1)}" class="${x.codigo === m.codigo ? 'activo' : ''}">${esc(etiqueta(x.codigo))}</a>`).join('')}</div>
+    <div class="segmento">${mods.map((x) => `<a href="${ruta(x.codigo, 1)}" data-color="${colorModulo(x.codigo)}" class="${x.codigo === m.codigo ? 'activo' : ''}">${puntoModulo(x.codigo)}${esc(etiqueta(x.codigo))}</a>`).join('')}</div>
     <div class="segmento">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<a href="${ruta(m.codigo, n)}" class="${n === ev ? 'activo' : ''}">${evTexto(n)}</a>`).join('')}</div>
     <div class="tarjeta">
       <p class="ayuda" style="margin:0 0 8px">${N.PARTES.map((p) => `${esc(p.nombre)} ${pctTexto(p.peso)}`).join(' · ')}. Las prácticas incluyen trabajos, observación directa y uso de CIFEAFARM de la evaluación. «Faltas y actitud» la pones tú en la tabla.</p>

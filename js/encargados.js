@@ -6,7 +6,7 @@ import * as D from './datos.js';
 import * as N from './notas.js';
 import * as E from './encargado.js';
 import { matriz } from './informe-encargado.js';
-import { esc, fechaCorta, modulo, modulos, alumnosDe, etiqueta, nombreCortoHTML, nombre, diferido } from './util.js';
+import { esc, fechaCorta, modulo, modulos, alumnosDe, etiqueta, nombreCortoHTML, nombre, diferido, colorModulo, puntoModulo } from './util.js';
 
 let marco = null;
 export function configurar(opciones) { marco = opciones.marco; }
@@ -38,7 +38,7 @@ export function vistaEncargados(codigo, q = {}) {
     return `<td>${fmt(c.enc)}</td><td><input type="text" inputmode="decimal" class="nota mini" data-p="${esc(p.id)}" data-clave="${esc(clave)}" value="${esc(fmt(c.luis))}" aria-label="Tu nota a ${esc(nombre(clave))} el ${esc(p.fecha)}"></td><td class="media" data-media>${fmt(c.media)}</td>`;
   };
   marco(`Prácticas del encargado · ${etiqueta(m.codigo)}`, `
-    <div class="segmento">${mods.map((x) => `<a href="#/encargados/${esc(x.codigo)}?ev=${ev}" class="${x.codigo === m.codigo ? 'activo' : ''}">${esc(etiqueta(x.codigo))}</a>`).join('')}</div>
+    <div class="segmento">${mods.map((x) => `<a href="#/encargados/${esc(x.codigo)}?ev=${ev}" data-color="${colorModulo(x.codigo)}" class="${x.codigo === m.codigo ? 'activo' : ''}">${puntoModulo(x.codigo)}${esc(etiqueta(x.codigo))}</a>`).join('')}</div>
     <div class="segmento">${Array.from({ length: m.evaluaciones || 3 }, (_, i) => i + 1).map((n) => `<a href="#/encargados/${esc(m.codigo)}?ev=${n}" class="${n === ev ? 'activo' : ''}">${n}.ª ev.</a>`).join('')}</div>
     <p class="ayuda">Cada columna es una práctica con su encargado y su fecha; cada fila, un alumno (${E.ORDEN_DESCENDENTE[m.grupo] ? 'del último al primero de la lista' : 'en orden de lista'}).
       En cada día: <b>E</b> = nota del encargado (en su propio día, la valoración de Claude a sus ítems), <b>Tú</b> = la tuya (puedes ponerla aquí) y <b>M</b> = media, que es lo que cuenta.

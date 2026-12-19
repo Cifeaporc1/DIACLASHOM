@@ -6,7 +6,7 @@ import * as D from './datos.js';
 import * as K from './documentos-nucleo.js';
 import { extraerTexto } from './material.js';
 import { cargarSheetJS } from './exportar.js';
-import { esc, modulo, modulos, etiqueta, fechaCorta, grupos, ir, diferido } from './util.js';
+import { esc, modulo, modulos, etiqueta, fechaCorta, grupos, ir, diferido, colorModulo, puntoModulo } from './util.js';
 
 let marco = null;
 export function configurar(opciones) { marco = opciones.marco; }
@@ -205,7 +205,7 @@ export async function vistaMaterial(codigo, q = {}) {
   const docs = documentos('material').filter((d) => d.modulo === m.codigo && Number(d.ev) === ev).sort((a, b) => String(a.creado).localeCompare(String(b.creado)));
   const exs = examenesDe(m.codigo).sort((a, b) => (Number(a.ev) === ev ? 0 : 1) - (Number(b.ev) === ev ? 0 : 1) || String(a.titulo).localeCompare(String(b.titulo)));
   marco(`Material · ${etiqueta(m.codigo)}`, `
-    <div class="segmento">${mods.map((x) => `<a href="#/material/${esc(x.codigo)}?ev=${ev}" class="${x.codigo === m.codigo ? 'activo' : ''}">${esc(etiqueta(x.codigo))}</a>`).join('')}</div>
+    <div class="segmento">${mods.map((x) => `<a href="#/material/${esc(x.codigo)}?ev=${ev}" data-color="${colorModulo(x.codigo)}" class="${x.codigo === m.codigo ? 'activo' : ''}">${puntoModulo(x.codigo)}${esc(etiqueta(x.codigo))}</a>`).join('')}</div>
     <div class="segmento">${Array.from({ length: m.evaluaciones || 3 }, (_, i) => i + 1).map((n) => `<a href="#/material/${esc(m.codigo)}?ev=${n}" class="${n === ev ? 'activo' : ''}">${n}.ª ev.</a>`).join('')}</div>
     <p class="ayuda">Ve metiendo aquí los temas, apuntes y presentaciones según los des. Luego enlázalos con el examen: su texto entra en la petición a Claude para escribir las preguntas. También puedes elegirlos desde la pantalla del examen.</p>
     ${await avisoPendientes()}
