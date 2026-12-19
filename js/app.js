@@ -3,6 +3,7 @@ import * as D from './datos.js';
 import { VERSION_APP, BLOQUEO_INACTIVIDAD } from './config.js';
 import { esc, pct, num, evTexto, modulo, modulos, modulosDeGrupo, grupo, alumnosDe, rutaActual, etiqueta, nombreHTML, nombresOcultos, alternarNombres, fijarModulos, modulosDePantalla, colorModulo, franja, puntoModulo } from './util.js';
 import * as N from './notas.js';
+import { resumenTipos } from './copia.js';
 import * as Nombres from './nombres.js';
 import * as Agenda from './agenda.js';
 import * as Curso from './curso.js';
@@ -283,7 +284,8 @@ async function vistaAjustes() {
     <div class="tarjeta botones">
       <button class="boton" id="b-bloquear" type="button">Bloquear ahora</button>
       <button class="boton secundario" id="b-copia" type="button">Descargar copia de seguridad cifrada</button>
-      <p class="sub" style="color:var(--texto-suave);margin:0">La app se bloquea sola tras 10 minutos sin usarla. La copia solo se puede abrir con tu clave.</p>
+      <a class="boton secundario" href="#/restaurar">Restaurar copia de seguridad</a>
+      <p class="sub" style="color:var(--texto-suave);margin:0">La app se bloquea sola tras 10 minutos sin usarla. La copia solo se puede abrir con tu clave. Lleva todos los registros (alumnos, diario, notas, exámenes y el texto de los documentos), pero no los archivos originales (PDF, fotos, Word), que siguen en este aparato y en Supabase.</p>
     </div>
     <h2>Este aparato</h2>
     <div class="tarjeta botones">
@@ -312,6 +314,66 @@ async function vistaAjustes() {
     if (!confirm(`Se borrarán los datos de este aparato.${extra} ¿Seguir?`)) return;
     await D.olvidarAparato();
     pintarAcceso();
+  });
+}
+
+// ---------- Restaurar copia de seguridad ----------
+
+function vistaRestaurar() {
+  marco('Restaurar copia', `
+    <div class="tarjeta">
+      <p style="margin-top:0">Elige un archivo <b>diaclashom-copia-….json</b> de los que descargas en Más → Seguridad. La app lo abre en este aparato con tu clave y te dice qué hay en él antes de tocar nada.</p>
+      <p class="ayuda">No se borra nada de lo que tienes: se añade lo que falte y, solo si lo marcas, se cambia lo que sea distinto por cómo estaba en la copia. Los archivos originales (PDF, fotos, Word) no van en la copia.</p>
+      <label class="boton secundario" style="display:block;text-align:center">Elegir archivo de copia<input type="file" id="f-copia" hidden></label>
+    </div>
+    <div id="r-copia"></div>`, { volver: '#/ajustes', pestana: 'ajustes', editable: true });
+  const caja = document.getElementById('r-copia');
+  let texto = null;
+  const mensaje = (tipo, t) => { caja.innerHTML = `<div class="mensaje ${tipo}">${t}</div>`; };
+  const abrir = async (clave = null) => {
+    mensaje('info', 'Abriendo la copia…');
+    let r;
+    try { r = await D.abrirCopia(texto, clave); } catch (e) {
+      if (e.codigo === 'clave') {
+        caja.innerHTML = `<div class="tarjeta"><div class="mensaje aviso" style="margin-top:0">${esc(e.message)}</div>
+          <label class="campo"><span>Clave de la copia</span><input type="password" id="clave-copia" autocomplete="off"></label>
+          <button class="boton" type="button" id="b-clave-copia">Abrir la copia</button></div>`;
+        document.getElementById('b-clave-copia').addEventListener('click', () => abrir(document.getElementById('clave-copia').value));
+        return;
+      }
+      return mensaje('error', esc(e.message));
+    }
+    const fecha = r.copia.fecha ? new Date(r.copia.fecha).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' }) : 'sin fecha';
+    const lista = (l) => (l.length ? ` <span class="sub" style="display:inline">(${esc(resumenTipos(l))})</span>` : '');
+    caja.innerHTML = `<div class="tarjeta">
+      <div class="titulo">Copia del ${esc(fecha)} · versión ${esc(r.copia.version || '?')}</div>
+      ${r.misma ? '' : '<div class="mensaje aviso">Esta copia es de otra clave o de otra cuenta. Los módulos, grupos y alumnos se emparejan por su código y su clave para no duplicarlos.</div>'}
+      <ul class="lista-copia">
+        <li><b>${r.nuevos.length}</b> registros que no tienes ahora${lista(r.nuevos)}: se añadirán. Ojo: aquí entra también lo que hayas borrado a propósito después de hacer la copia.</li>
+        <li><b>${r.distintos.length}</b> registros que tienes, pero distintos de como estaban en la copia${lista(r.distintos)}.</li>
+        <li><b>${r.iguales.length}</b> registros iguales: no se tocan.</li>
+        ${r.ilegibles ? `<li><b>${r.ilegibles}</b> registros de la copia que no se han podido abrir.</li>` : ''}
+      </ul>
+      ${r.distintos.length ? `<label class="casilla"><input type="checkbox" id="c-sustituir" ${r.misma ? '' : 'checked'}> Cambiar también los ${r.distintos.length} distintos por cómo estaban en la copia (se pierde lo que hayas cambiado en ellos después)</label>` : ''}
+      <button class="boton" type="button" id="b-restaurar" ${r.nuevos.length || r.distintos.length ? '' : 'disabled'}>${r.nuevos.length || r.distintos.length ? 'Restaurar' : 'No hay nada que restaurar'}</button>
+    </div>`;
+    document.getElementById('b-restaurar').addEventListener('click', async (ev) => {
+      const sustituir = !!document.getElementById('c-sustituir')?.checked;
+      const elegidos = [...r.nuevos, ...(sustituir ? r.distintos : [])];
+      if (!elegidos.length) return mensaje('info', 'No se ha cambiado nada: marca la casilla para traer los distintos.');
+      if (!confirm(`Se van a guardar ${elegidos.length} registros de la copia${sustituir && r.distintos.length ? `, de ellos ${r.distintos.length} sustituyendo a los de ahora` : ''}. ¿Seguir?`)) return;
+      ev.currentTarget.disabled = true;
+      try {
+        const n = await D.aplicarCopia(elegidos);
+        mensaje('info', `Hecho: ${n} registros recuperados de la copia. Se suben a Supabase al sincronizar y llegarán a tus otros aparatos.`);
+      } catch (e) { mensaje('error', `No se ha podido restaurar: ${esc(e.message)}`); }
+    });
+  };
+  document.getElementById('f-copia').addEventListener('change', async (ev) => {
+    const f = ev.target.files?.[0];
+    if (!f) return;
+    texto = await f.text();
+    abrir();
   });
 }
 
@@ -392,6 +454,7 @@ async function pintar() {
       case 'programaciones': return await Documentos.vistaProgramaciones();
       case 'documento': return await Documentos.vistaDocumento(param, q);
       case 'ajustes': return await vistaAjustes();
+      case 'restaurar': return vistaRestaurar();
       default: return Diario.vistaHoy();
     }
   } finally {

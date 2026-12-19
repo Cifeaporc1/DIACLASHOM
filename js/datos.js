@@ -3,6 +3,7 @@ import * as C from './cripto.js';
 import * as A from './almacen.js';
 import * as N from './nube.js';
 import { VERSION_APP } from './config.js';
+import * as Copia from './copia.js';
 
 const estado = {
   llave: null,
@@ -359,6 +360,26 @@ export const ENCARGADO_ITEMS = [
 ];
 
 // ---------- Copia de seguridad (cifrada) ----------
+
+// Abre una copia descargada antes y la compara con lo que hay. claveCopia solo hace falta si se hizo con otra clave.
+export async function abrirCopia(texto, claveCopia = null) {
+  if (!estado.llave) throw new Error('La app está bloqueada.');
+  let copia;
+  try { copia = JSON.parse(texto); } catch { throw new Error('El archivo no se puede leer: no es un .json válido.'); }
+  Copia.validarCopia(copia);
+  const perfil = { sal: await A.leerMeta('sal'), verificador: await A.leerMeta('verificador') };
+  const llave = await Copia.llaveDeCopia(copia, { perfil, llaveActual: estado.llave, claveCopia });
+  const { objetos, ilegibles } = await Copia.descifrarCopia(copia, llave);
+  return { copia, ilegibles, misma: Copia.mismaClave(copia, perfil), ...Copia.compararCopia(objetos, estado.datos) };
+}
+
+// Guarda (cifrados con la llave actual) los registros elegidos de la copia y los sube a la nube.
+export async function aplicarCopia(lista) {
+  if (!lista.length) return 0;
+  await guardar(lista.map((o) => ({ ...o })));
+  sincronizar().catch(() => {});
+  return lista.length;
+}
 
 export async function copiaSeguridad() {
   const filas = (await A.todosLosRegistros()).map(({ id, datos, borrado }) => ({ id, datos, borrado }));

@@ -774,3 +774,5 @@ mark { background: #ffe680; color: inherit; border-radius: 2px; padding: 0 1px; 
 .segmento [data-color].activo .punto-mod { box-shadow: 0 0 0 2px var(--superficie); }
 /* Tarjetas con la franja de su módulo (o de sus dos módulos, en las comunes) a la izquierda. */
 [data-franja] { background-image: var(--franja); background-size: 6px 100%; background-repeat: no-repeat; padding-left: 20px; }
+.lista-copia { margin: 10px 0 12px; padding-left: 20px; }
+.lista-copia li { margin: 4px 0; }
