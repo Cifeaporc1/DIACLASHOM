@@ -776,3 +776,24 @@ mark { background: #ffe680; color: inherit; border-radius: 2px; padding: 0 1px; 
 [data-franja] { background-image: var(--franja); background-size: 6px 100%; background-repeat: no-repeat; padding-left: 20px; }
 .lista-copia { margin: 10px 0 12px; padding-left: 20px; }
 .lista-copia li { margin: 4px 0; }
+
+/* ---------- Ideas: post-it rosas (0.30) ---------- */
+:root { --postit: #ffd3e6; --postit-borde: #f4a9c8; --postit-texto: #4a1d33; --postit-sombra: rgba(120, 30, 70, 0.18); }
+@media (prefers-color-scheme: dark) { :root { --postit: #5b2a44; --postit-borde: #84405f; --postit-texto: #ffe3ef; --postit-sombra: rgba(0, 0, 0, 0.45); } }
+.postits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 4px 0 18px; }
+.postit { position: relative; display: flex; flex-direction: column; min-height: 130px; padding: 14px 14px 10px; background: var(--postit); color: var(--postit-texto); border-radius: 3px 3px 14px 3px; box-shadow: 0 6px 12px -6px var(--postit-sombra), 0 1px 0 var(--postit-borde) inset; text-decoration: none; transform: rotate(-1.2deg); }
+.postits .postit:nth-child(even) { transform: rotate(1.1deg); }
+.postits .postit:nth-child(3n) { transform: rotate(-0.4deg); }
+.postit::before { content: ''; position: absolute; top: -8px; left: 50%; width: 46px; height: 16px; margin-left: -23px; background: rgba(255, 255, 255, 0.55); border-radius: 2px; transform: rotate(-3deg); }
+.postit-texto { flex: 1; color: inherit; text-decoration: none; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.98rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+.postit-pie { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; font-size: 0.75rem; opacity: 0.8; }
+.postit-check { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--postit-borde); background: rgba(255, 255, 255, 0.45); color: var(--postit-texto); font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+.postit.hecha { opacity: 0.55; }
+.postit.hecha .postit-texto { text-decoration: line-through; }
+.postit.nueva { align-items: center; justify-content: center; gap: 4px; background: transparent; border: 2px dashed var(--postit-borde); box-shadow: none; color: var(--postit-texto); font-weight: 600; }
+.postit.nueva::before { display: none; }
+.postit-mas { font-size: 2rem; line-height: 1; }
+@media (prefers-color-scheme: dark) { .postit.nueva { color: var(--postit-borde); } }
+.postit.grande { transform: none; min-height: 0; padding: 18px; margin-bottom: 8px; }
+.postit.grande textarea { width: 100%; border: 0; background: transparent; color: var(--postit-texto); font: inherit; font-size: 1.05rem; line-height: 1.4; resize: vertical; outline: none; }
+.postit.grande textarea::placeholder { color: var(--postit-texto); opacity: 0.55; }

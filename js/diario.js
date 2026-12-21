@@ -4,6 +4,7 @@ import * as Calificar from './calificar.js';
 import * as Agenda from './agenda.js';
 import { avisoHoy } from './curso.js';
 import { botonGrupos } from './grupos.js';
+import * as Ideas from './ideas.js';
 import {
   esc, hoyISO, aFecha, fechaLarga, fechaCorta, minutos, hhmm, horaInput, horaCorta,
   modulo, grupo, grupos, modulos, modulosDeGrupo, alumnosDe, alumno, utsDe, listas,
@@ -146,6 +147,7 @@ export function vistaHoy() {
       <a class="boton secundario" href="#/anotar?volver=hoy">Anotación rápida</a>
     </div>
     ${avisoHoy()}
+    ${Ideas.ideasHTML('hoy')}
     ${agenda.html}
     ${Calificar.informesPendientesHTML()}
     <h2>Tareas pendientes${tareas.length ? ` · ${tareas.length}` : ''}</h2>
@@ -167,6 +169,7 @@ export function vistaHoy() {
   });
   enlazarTareas();
   agenda.enlazar();
+  Ideas.enlazarIdeas(vistaHoy);
 }
 
 // ---------- Diario: lista de sesiones ----------
@@ -196,8 +199,11 @@ export function vistaDiario() {
       <button class="boton" type="button" id="b-nueva">Nueva sesión</button>
       <a class="boton secundario" href="#/anotar?volver=diario">Anotación</a>
     </div>
+    ${Ideas.ideasHTML('diario', { conHechas: true })}
+    <h2>Sesiones</h2>
     ${lista.length ? lista.map(tarjetaSesion).join('') : '<p class="vacio">Todavía no hay sesiones. Empieza una desde Hoy o con «Nueva sesión».</p>'}
   `, { pestana: 'diario' });
+  Ideas.enlazarIdeas(vistaDiario);
   $$('[data-filtro]').forEach((b) => b.addEventListener('click', () => { filtroDiario = b.dataset.filtro; vistaDiario(); }));
   $('#b-nueva').addEventListener('click', async () => {
     const s = await nuevaSesion({});

@@ -4,6 +4,7 @@ import { VERSION_APP, BLOQUEO_INACTIVIDAD } from './config.js';
 import { esc, pct, num, evTexto, modulo, modulos, modulosDeGrupo, grupo, alumnosDe, rutaActual, etiqueta, nombreHTML, nombresOcultos, alternarNombres, fijarModulos, modulosDePantalla, colorModulo, franja, puntoModulo } from './util.js';
 import * as N from './notas.js';
 import { resumenTipos } from './copia.js';
+import * as Ideas from './ideas.js';
 import * as Nombres from './nombres.js';
 import * as Agenda from './agenda.js';
 import * as Curso from './curso.js';
@@ -419,6 +420,7 @@ async function pintar() {
       case 'diario': return Diario.vistaDiario();
       case 'sesion': return Diario.vistaSesion(param);
       case 'anotar': return Diario.vistaAnotacion(null, q);
+      case 'idea': return Ideas.vistaIdea(param, q);
       case 'anotacion': return Diario.vistaAnotacion(param, q);
       case 'charla': return Diario.vistaCharla(param === 'nueva' ? null : param, q);
       case 'reuniones': return Diario.vistaReuniones();
@@ -502,6 +504,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 Diario.configurar({ marco });
+Ideas.configurar({ marco });
 Calificar.configurar({ marco });
 Cierre.configurar({ marco });
 Apartados.configurar({ marco });

@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el aparato para que abra sin conexión.
 // No guarda datos: esos van cifrados en IndexedDB. Las llamadas a Supabase nunca pasan por la caché.
-const CACHE = 'diaclashom-0.29.0';
+const CACHE = 'diaclashom-0.30.0';
 const ARCHIVOS = [
   './',
   'index.html',
@@ -24,6 +24,7 @@ const ARCHIVOS = [
   'js/excel-notas.js',
   'js/nre.js',
   'js/copia.js',
+  'js/ideas.js',
   'js/cifeafarm.js',
   'js/uso.js',
   'js/nombres.js',
