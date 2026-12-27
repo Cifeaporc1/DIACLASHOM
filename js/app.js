@@ -255,7 +255,7 @@ async function vistaAjustes() {
     <h2>Alumnos</h2>
     <a class="tarjeta" href="#/nombres"><div class="titulo">Nombres de alumnos</div><div class="sub">${D.porTipo('alumno').filter((a) => a.apellido1 || a.nombre).length} de ${D.porTipo('alumno').filter((a) => a.activo !== false).length} con nombre · importar desde Excel</div></a>
     <h2>Granjas del centro</h2>
-    <a class="tarjeta" href="#/cifeafarm"><div class="titulo">Uso de CIFEAFARM</div><div class="sub">${D.uno('cifeafarm') ? 'Conectado · traer el uso de cada alumno y proponer la nota del CE de registros' : 'Conectar con la app de las granjas para proponer la nota del CE de registros'}</div></a>
+    <a class="tarjeta" href="#/cifeafarm"><div class="titulo">Uso de CIFEAFARM</div><div class="sub">${D.uno('cifeafarm') ? 'Conectado · traer el uso de cada alumno y calcular la nota de CIFEAFARM' : 'Conectar con la app de las granjas para calcular la nota de CIFEAFARM'}</div></a>
     <h2>Evaluación</h2>
     <a class="tarjeta" href="#/examenes"><div class="titulo">Exámenes</div><div class="sub">${D.porTipo('examen').length ? `${D.porTipo('examen').length} examen${D.porTipo('examen').length > 1 ? 'es' : ''} · ` : ''}preguntas test y de desarrollo, tablilla, informe de RA y CE, Word y PDF</div></a>
     <h2>Documentos</h2>

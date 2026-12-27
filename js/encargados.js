@@ -51,7 +51,7 @@ export function vistaEncargados(codigo, q = {}) {
       </thead>
       <tbody>${filas.map(({ clave, celdas, media }) => `<tr data-clave="${esc(clave)}"><th scope="row" class="fijo">${nombreCortoHTML(clave)}</th>${celdas.map((c, k) => celda(c, clave, k)).join('')}<td class="final ${media !== null && media < 5 ? 'bajo' : ''}" data-final><strong>${fmt(media)}</strong></td></tr>`).join('')}</tbody>
     </table></div>
-    <p class="ayuda">En el apartado «Prácticas» de la nota por apartados, a esta media se suman los trabajos, la observación directa y el uso de CIFEAFARM de la evaluación, cada uno como una nota más.</p>`
+    <p class="ayuda">En el apartado «Prácticas» de la nota por apartados, a esta media se suman los trabajos y la observación directa de la evaluación${N.conCifeafarm(m, ev) ? '' : ', y el uso de CIFEAFARM'}, cada uno como una nota más.</p>`
       : '<p class="vacio">No hay prácticas de esta evaluación en este módulo.</p>'}
   `, { volver: '#/notas', pestana: 'notas' });
 

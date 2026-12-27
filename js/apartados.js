@@ -1,4 +1,4 @@
-// Nota por apartados: Examen 45 % · Prácticas 20 % · Libreta 20 % · Faltas y actitud 15 %.
+// Nota por apartados: Examen 45 % · Prácticas 20 % · Libreta 10 % · CIFEAFARM 10 % · Faltas y actitud 15 % (los pesos, en notas.js).
 // Pantalla de cada evaluación (todos los alumnos) y detalle de un alumno, con nota a mano y aclaración en cada apartado.
 // Luis elige, por módulo y evaluación, si al boletín va este cálculo o el de CE y RA.
 import * as D from './datos.js';
@@ -36,24 +36,24 @@ async function crearRegistro(m, ev) {
   return r;
 }
 
-// Lo que vale ahora la actitud del alumno (la suya o la del módulo con el que comparte), para no perder nada al copiarla.
-function actitudActual(m, ev, clave, c) {
-  const p = N.notaApartados(m, ev, clave, c).partes.find((x) => x.id === 'actitud');
+// Lo que vale ahora un apartado común del alumno (el suyo o el del módulo con el que comparte), para no perder nada al copiarlo.
+function comunActual(m, ev, clave, c, id) {
+  const p = N.notaApartados(m, ev, clave, c).partes.find((x) => x.id === id);
   const a = {};
   if (p.manual !== null) a.nota = p.manual;
   if (p.aclaracion) a.aclaracion = p.aclaracion;
   return a;
 }
 
-// Actitud común (1.º): la nota de faltas y actitud puesta en un módulo se copia a los que comparten prácticas con él.
-async function copiarActitud(m, ev, reg, claves) {
+// Actitud y CIFEAFARM comunes (1.º): la nota puesta a mano en un módulo se copia a los que comparten prácticas con él.
+async function copiarComun(m, ev, reg, claves, id) {
   const otros = N.modulosComunes(m.codigo, modulos()).filter((c) => c !== m.codigo).map(modulo).filter(Boolean);
   for (const om of otros) {
     const r = await asegurarRegistro(om, ev);
     for (const clave of claves) {
-      const act = reg.filas?.[clave]?.actitud;
+      const parte = reg.filas?.[clave]?.[id];
       const fl = (r.filas[clave] = r.filas[clave] || {});
-      if (act && Object.keys(act).length) fl.actitud = { ...act }; else delete fl.actitud;
+      if (parte && Object.keys(parte).length) fl[id] = { ...parte }; else delete fl[id];
     }
     await D.guardar(r);
   }
@@ -83,6 +83,7 @@ export function vistaEvaluacion(codigoModulo, q) {
   if (ev > m.evaluaciones) ev = 1;
   const c = ctx();
   const modelo = N.modeloBoletin(m, ev, c);
+  const partes = N.partesDe(m, ev);
   const filas = alumnosDe(m.grupo).map((a) => ({ a, b: N.notaBoletin(m, ev, a.clave, c) }));
   const ruta = (mod, e) => `#/evaluacion/${esc(mod)}?ev=${e}`;
 
@@ -90,7 +91,7 @@ export function vistaEvaluacion(codigoModulo, q) {
     <div class="segmento">${mods.map((x) => `<a href="${ruta(x.codigo, 1)}" data-color="${colorModulo(x.codigo)}" class="${x.codigo === m.codigo ? 'activo' : ''}">${puntoModulo(x.codigo)}${esc(etiqueta(x.codigo))}</a>`).join('')}</div>
     <div class="segmento">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<a href="${ruta(m.codigo, n)}" class="${n === ev ? 'activo' : ''}">${evTexto(n)}</a>`).join('')}</div>
     <div class="tarjeta">
-      <p class="ayuda" style="margin:0 0 8px">${N.PARTES.map((p) => `${esc(p.nombre)} ${pctTexto(p.peso)}`).join(' · ')}. Las prácticas incluyen trabajos, observación directa y uso de CIFEAFARM de la evaluación. «Faltas y actitud» la pones tú en la tabla.</p>
+      <p class="ayuda" style="margin:0 0 8px">${partes.map((p) => `${esc(p.nombre)} ${pctTexto(p.peso)}`).join(' · ')}. Las prácticas incluyen trabajos y observación directa${N.conCifeafarm(m, ev) ? '. CIFEAFARM se calcula en <a href="#/cifeafarm">Uso de CIFEAFARM</a>' : ', y también el uso de CIFEAFARM (reparto anterior a enero de 2027)'}. «Faltas y actitud» la pones tú en la tabla.</p>
       <div class="campo" style="margin:0"><span>Al boletín de la ${evTexto(ev)} de ${esc(etiqueta(m.codigo))} va</span>
         <div class="segmento" style="margin:4px 0 0">${Object.entries(N.MODELOS).map(([k, t]) => `<button type="button" data-modelo="${k}" class="${k === modelo ? 'activo' : ''}">${esc(t)}</button>`).join('')}</div>
       </div>
@@ -99,7 +100,7 @@ export function vistaEvaluacion(codigoModulo, q) {
     <p class="ayuda" id="aviso-modelo"><strong>Al boletín va el ${esc(N.MODELOS[modelo].toLowerCase())}.</strong> ${modelo === 'apartados' ? 'La tabla enseña cada apartado; la nota por CE y RA sigue calculándose para comparar.' : 'La tabla enseña los RA de la evaluación; la nota por apartados sigue calculándose para comparar.'}</p>
     ${(() => { const d = N.diagnosticoExamenes(m, ev, c); return d.length ? `<div class="mensaje aviso">Examen teórico que no cuenta en esta evaluación:<ul>${d.map((x) => `<li><strong>${esc(x.titulo)}</strong>: ${esc(x.motivo)}.</li>`).join('')}</ul></div>` : ''; })()}
     ${modelo === 'apartados' ? `<div class="tabla-notas resumen"><table>
-      <thead><tr><th>Alumno</th><th>Boletín</th>${N.PARTES.map((p) => `<th>${esc(p.nombre)}<br><small>${pctTexto(p.peso)}</small></th>`).join('')}<th>Por apartados</th><th>Por CE/RA<br><small>comparar</small></th></tr></thead>
+      <thead><tr><th>Alumno</th><th>Boletín</th>${partes.map((p) => `<th>${esc(p.nombre)}<br><small>${pctTexto(p.peso)}</small></th>`).join('')}<th>Por apartados</th><th>Por CE/RA<br><small>comparar</small></th></tr></thead>
       <tbody>${filas.map(({ a, b }) => {
         const act = b.ap.partes.find((p) => p.id === 'actitud');
         return `<tr data-clave="${esc(a.clave)}">
@@ -134,7 +135,7 @@ export function vistaEvaluacion(codigoModulo, q) {
   const tocadas = new Set();
   const guardar = diferido(async () => {
     await D.guardar(reg);
-    if (tocadas.size) { await copiarActitud(m, ev, reg, [...tocadas]); tocadas.clear(); }
+    if (tocadas.size) { await copiarComun(m, ev, reg, [...tocadas], 'actitud'); tocadas.clear(); }
     aviso.textContent = `Guardado ${ahoraTexto()}.`;
   }, 600);
 
@@ -152,7 +153,7 @@ export function vistaEvaluacion(codigoModulo, q) {
     reg = await asegurarRegistro(m, ev);
     const clave = inp.dataset.actitud;
     const fl = (reg.filas[clave] = reg.filas[clave] || {});
-    fl.actitud = { ...(fl.actitud?.nota !== undefined ? fl.actitud : { ...actitudActual(m, ev, clave, ctx()), ...(fl.actitud || {}) }) };
+    fl.actitud = { ...(fl.actitud?.nota !== undefined ? fl.actitud : { ...comunActual(m, ev, clave, ctx(), 'actitud'), ...(fl.actitud || {}) }) };
     if (inp.value === '') delete fl.actitud.nota; else fl.actitud.nota = v;
     tocadas.add(clave);
     const b = N.notaBoletin(m, ev, clave, ctx());
@@ -190,6 +191,12 @@ function detalleParte(p, m, clave, ev) {
     if (p.entregada === null) return '<p class="vacio">Sin datos de la libreta de esta evaluación.</p>';
     return `<ul class="lista">${p.items.map((x) => `<li><span class="crece">${esc(x.nombre)} <small>(${pctTexto(x.peso)})</small></span><strong>${fmt(x.valor)}</strong></li>`).join('')}</ul>${p.comentario ? `<p class="sub">${esc(p.comentario)}</p>` : ''}`;
   }
+  if (p.id === 'cifeafarm') {
+    return p.items.length
+      ? `<ul class="lista">${p.items.map((x) => `<li><span class="crece">${esc(fechaCorta(x.fecha))} · ${esc(x.titulo)}: <strong>${fmt(x.valor)}</strong>
+          <span class="sub">${esc(x.comentario)}</span></span><a class="enlace" href="#/calificacion/${esc(x.id)}">Abrir</a></li>`).join('')}</ul>`
+      : '<p class="vacio">Sin nota de CIFEAFARM en esta evaluación. Se crea en <a href="#/cifeafarm">Uso de CIFEAFARM</a>.</p>';
+  }
   const marcas = marcasDeModulo(m.codigo, clave);
   const rv = revisionesAlumno(clave);
   return `<p class="ayuda" style="margin:0">Faltas en la ${evTexto(ev)}: <strong>${num(p.faltasEv.injustificadas)} h sin justificar</strong> y ${num(p.faltasEv.justificadas)} h justificadas. En el curso: ${num(p.faltas.total)} h de ${num(p.faltas.limite)} h de límite.
@@ -202,6 +209,7 @@ function textoReclamacion(m, clave, ev, b) {
     l.push(`${p.nombre} (${pctTexto(p.peso)}): ${fmt(p.valor)}${p.manual !== null ? ` (puesta a mano; calculada ${fmt(p.calculada)})` : ''}`);
     if (p.id === 'examen') p.items.forEach((x) => l.push(`  - ${fechaCorta(x.fecha)} ${x.titulo}: ${fmt(x.valor)} · RA ${x.ras.join(', ')} · CE ${x.ces.join(', ')}`));
     if (p.id === 'practicas') p.items.forEach((x) => l.push(`  - ${fechaCorta(x.fecha)} ${x.tipo === 'practica' ? x.motivo : x.titulo}: ${fmt(x.valor)}${x.peso === 2 ? ' (cuenta doble)' : ''}`));
+    if (p.id === 'cifeafarm') p.items.forEach((x) => l.push(`  - ${fechaCorta(x.fecha)} ${x.titulo}: ${fmt(x.valor)}${x.comentario ? ` · ${x.comentario}` : ''}`));
     if (p.id === 'libreta') { if (p.noEntregada) l.push('  - No entregada'); else p.items.forEach((x) => l.push(`  - ${x.nombre} (${pctTexto(x.peso)}): ${fmt(x.valor)}`)); }
     if (p.id === 'actitud') l.push(`  - Faltas sin justificar en la evaluación: ${num(p.faltasEv.injustificadas)} h`);
     if (p.aclaracion) l.push(`  Aclaración: ${p.aclaracion}`);
@@ -246,17 +254,18 @@ export function vistaApartadosAlumno(codigoModulo, clave, q) {
 
   const aviso = $('#guardado');
   let reg = null;
-  let actitudTocada = false;
+  const comunesTocadas = new Set();
   const guardar = diferido(async () => {
     await D.guardar(reg);
-    if (actitudTocada) { await copiarActitud(m, ev, reg, [clave]); actitudTocada = false; }
+    const ids = [...comunesTocadas]; comunesTocadas.clear();
+    for (const id of ids) await copiarComun(m, ev, reg, [clave], id);
     aviso.textContent = `Guardado ${ahoraTexto()}.`;
   }, 600);
   const fila = async (parte) => {
-    if (parte === 'actitud') actitudTocada = true;
+    if (N.COMUNES.includes(parte)) comunesTocadas.add(parte);
     reg = await asegurarRegistro(m, ev);
     const fl = (reg.filas[clave] = reg.filas[clave] || {});
-    if (parte === 'actitud' && fl.actitud?.nota === undefined) fl.actitud = { ...actitudActual(m, ev, clave, ctx()), ...(fl.actitud || {}) };
+    if (N.COMUNES.includes(parte) && fl[parte]?.nota === undefined) fl[parte] = { ...comunActual(m, ev, clave, ctx(), parte), ...(fl[parte] || {}) };
     fl[parte] = { ...(fl[parte] || {}) };
     return fl[parte];
   };

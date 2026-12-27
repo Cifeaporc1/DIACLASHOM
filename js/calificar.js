@@ -400,7 +400,7 @@ export function vistaCalificacion(id) {
         <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(c.fecha)}"></label>
         <label class="campo"><span>Módulo</span><select name="modulo">${modulos().map((m) => `<option value="${esc(m.codigo)}" ${m.codigo === c.modulo ? 'selected' : ''}>${esc(etiqueta(m.codigo))} · ${esc(grupo(m.grupo)?.nombre || '')}</option>`).join('')}</select></label>
       </div>
-      ${c.instrumento === 'USO' ? `<p class="mensaje info">Propuesta calculada con el uso de CIFEAFARM${c.desde ? ` del ${esc(c.desde.split('-').reverse().join('/'))} al ${esc((c.hasta || '').split('-').reverse().join('/'))}` : ''}${c.diasRef ? ` (días de referencia: ${esc(c.diasRef)})` : ''}. Ajusta a mano lo que quieras: cuenta como una nota más del CE. El comentario de cada alumno resume sus datos.</p>` : c.examen ? `<p class="mensaje info">Examen teórico (prueba escrita). Las notas salen de la corrección de las tablillas: <a href="#/correccion/${esc(c.examen)}">abrir la corrección</a>. Aquí puedes retocar una nota a mano.</p>` : `<fieldset class="campo"><legend>Instrumento</legend>
+      ${c.instrumento === 'USO' ? `<p class="mensaje info">Propuesta calculada con el uso de CIFEAFARM${c.desde ? ` del ${esc(c.desde.split('-').reverse().join('/'))} al ${esc((c.hasta || '').split('-').reverse().join('/'))}` : ''}${c.objetivo ? ` (objetivo por semana: ${esc(c.objetivo.dias)} días y ${esc(c.objetivo.registros)} registros)` : c.diasRef ? ` (días de referencia: ${esc(c.diasRef)})` : ''}. ${c.ev ? `Es la nota del apartado CIFEAFARM de la ${evTexto(c.ev)}` : 'Cuenta como una nota más del CE.'} Cambia a mano lo que quieras: tus notas se conservan al actualizarla. Si borras una, al actualizar vuelve la calculada. El comentario de cada alumno resume sus datos.</p>` : c.examen ? `<p class="mensaje info">Examen teórico (prueba escrita). Las notas salen de la corrección de las tablillas: <a href="#/correccion/${esc(c.examen)}">abrir la corrección</a>. Aquí puedes retocar una nota a mano.</p>` : `<fieldset class="campo"><legend>Instrumento</legend>
         <div class="opciones">${INSTR_CALIFICACION.filter((i) => i !== 'PE' || c.instrumento === 'PE').map((i) => `<label class="opcion"><input type="radio" name="instrumento" value="${i}" ${c.instrumento === i ? 'checked' : ''}><span>${esc(N.INSTRUMENTOS[i])}</span></label>`).join('')}</div>
       </fieldset>`}
       ${c.instrumento === 'EXP' ? '<p class="mensaje info">El examen práctico final sustituye a la nota de prácticas de los CE PP marcados, solo para los alumnos que tengan nota aquí.</p>' : ''}
@@ -781,7 +781,7 @@ export function vistaNotas() {
   const filas = alumnosDe(m.grupo).map((a) => { const b = N.notaBoletin(m, evNotas, a.clave, c); return { a, e: b.ce, b }; });
   const modelo = N.modeloBoletin(m, evNotas, c);
   const evaluables = [
-    ...D.porTipo('calificacion').filter((x) => x.modulo === m.codigo && (x.ces || []).some((code) => m.ce.find((y) => y.codigo === code)?.ev === evNotas))
+    ...D.porTipo('calificacion').filter((x) => (x.instrumento === 'USO' && x.ev ? Number(x.ev) === evNotas && N.modulosComunes(m.codigo, mods).includes(x.modulo) : x.modulo === m.codigo && (x.ces || []).some((code) => m.ce.find((y) => y.codigo === code)?.ev === evNotas)))
       .map((x) => ({ fecha: x.fecha, titulo: x.titulo || N.INSTRUMENTOS[x.instrumento], sub: `${N.INSTRUMENTOS[x.instrumento]} · ${(x.ces || []).join(', ')}`, href: `#/calificacion/${x.id}` })),
     ...D.porTipo('practica').filter((x) => (x.ces || []).some((y) => y.modulo === m.codigo && m.ce.find((z) => z.codigo === y.codigo)?.ev === evNotas))
       .map((x) => ({ fecha: x.fecha, titulo: 'Práctica', sub: (x.ces || []).filter((y) => y.modulo === m.codigo).map((y) => y.codigo).join(', '), href: `#/practica/${x.id}` })),
@@ -809,7 +809,7 @@ export function vistaNotas() {
       <button class="boton secundario" type="button" id="b-lib">Libreta de la ${evTexto(evNotas)}</button>
       <button class="boton secundario" type="button" id="b-faltas">Faltas de la ${evTexto(evNotas)}</button>
       <a class="boton secundario" href="#/final/${esc(m.codigo)}">Nota final y recuperaciones</a>
-      ${CIFEAFARM_CE.some((x) => x.modulo === m.codigo) ? '<a class="boton secundario" href="#/cifeafarm">Uso de CIFEAFARM</a>' : ''}
+      ${CIFEAFARM_CE.some((x) => N.modulosComunes(m.codigo, mods).includes(x.modulo)) ? '<a class="boton secundario" href="#/cifeafarm">Uso de CIFEAFARM</a>' : ''}
     </div>
     <h2>Alumnos</h2>
     <div class="tabla-notas resumen"><table>

@@ -12,18 +12,22 @@
 //    Como en las tablas, la libreta solo entra si el CE tiene al menos una nota de trabajo.
 //  - CE PE y OD: media de las notas.
 //  - RA: media ponderada de los CE con nota, por su peso en el RA.
-//  - Uso de CIFEAFARM (instrumento USO): propuesta que Luis ajusta a mano; cuenta como una nota más del CE,
+//  - Uso de CIFEAFARM (instrumento USO): propuesta que Luis ajusta a mano; cuenta como una nota más del CE
+//    (desde la 0.31.0, solo si es de la misma evaluación que el CE, para no mover evaluaciones ya cerradas),
 //    con peso 1, tanto si el CE es PP (como un día de prácticas) como si es TP (como un trabajo).
 //  - Evaluación: nota real = media ponderada de los RA de la evaluación + ajuste de actitud (−1 a +1),
 //    con dos decimales. Boletín = real redondeada (x,5 sube), mínimo 1, máximo 4 si algún RA < 5.
 //  - Práctica de un día con nota del profesor y nota del encargado: cuenta la media de las dos (07-12-2026).
 //
 // Nota por apartados (pedida por Luis el 07-12-2026, en los tres módulos, junto al cálculo por CE/RA; sin nota mínima):
-//    Examen 45 % · Prácticas 20 % · Libreta 20 % · Faltas y actitud 15 %. Luis elige cuál de los dos cálculos va al boletín.
+//    Examen 45 % · Prácticas 20 % · Libreta 10 % · CIFEAFARM 10 % · Faltas y actitud 15 % (Luis, 27-12-2026).
+//    La 1.ª evaluación de 2026-2027 conserva el reparto anterior: Prácticas 20 % (con CIFEAFARM dentro) y Libreta 20 %.
+//    Luis elige cuál de los dos cálculos va al boletín.
 //  - Examen: media de las pruebas escritas (PE) de la evaluación. Las recuperaciones y finales no entran aquí.
 //  - Prácticas: media ponderada de las prácticas de la evaluación con las mismas reglas que el CE PP
-//    (encargado ×2, falta 0, justificada 5, no preparado 0) más los trabajos (TP), la observación directa (OD)
-//    y el uso de CIFEAFARM de la evaluación, cada uno como una nota más con peso 1.
+//    (encargado ×2, falta 0, justificada 5, no preparado 0) más los trabajos (TP) y la observación directa (OD)
+//    de la evaluación, cada uno como una nota más con peso 1.
+//  - CIFEAFARM: la calificación de uso de esa evaluación (js/uso.js). En 1.º vale la misma para 1274 y 1276.
 //  - Libreta: la nota de la libreta de la evaluación (sus apartados ponderados).
 //  - Faltas y actitud: la pone Luis a mano; la app solo le enseña las faltas.
 //  - Cada apartado admite una nota a mano que sustituye a la calculada y una aclaración (por si hay reclamación).
@@ -98,6 +102,7 @@ function notasUso(mod, ce, clave, ctx, out) {
   const v = [];
   for (const c of ctx.calificaciones || []) {
     if (c.instrumento !== 'USO' || c.modulo !== mod.codigo || !(c.ces || []).includes(ce.codigo)) continue;
+    if (c.ev && Number(c.ev) !== Number(ce.ev)) continue;
     const n = aNumero(c.filas?.[clave]?.notas?.[ce.codigo]);
     if (n !== null) { v.push(n); out.aportes.push({ fecha: c.fecha, valor: n, peso: 1, motivo: c.titulo || INSTRUMENTOS.USO }); }
   }
@@ -256,9 +261,19 @@ export function notaEvaluacion(mod, ev, clave, ctx) {
 export const PARTES = [
   { id: 'examen', nombre: 'Examen teórico', peso: 0.45 },
   { id: 'practicas', nombre: 'Prácticas', peso: 0.2 },
+  { id: 'libreta', nombre: 'Libreta', peso: 0.1 },
+  { id: 'cifeafarm', nombre: 'CIFEAFARM', peso: 0.1 },
+  { id: 'actitud', nombre: 'Faltas y actitud', peso: 0.15 },
+];
+// Reparto de antes: solo la 1.ª evaluación de 2026-2027, que ya se entregó con él.
+const PARTES_ANTES = [
+  { id: 'examen', nombre: 'Examen teórico', peso: 0.45 },
+  { id: 'practicas', nombre: 'Prácticas', peso: 0.2 },
   { id: 'libreta', nombre: 'Libreta', peso: 0.2 },
   { id: 'actitud', nombre: 'Faltas y actitud', peso: 0.15 },
 ];
+export const partesDe = (mod, ev) => (Number(ev) === 1 && (mod.curso || '2026-2027') === '2026-2027' ? PARTES_ANTES : PARTES);
+export const conCifeafarm = (mod, ev) => partesDe(mod, ev).some((p) => p.id === 'cifeafarm');
 export const MODELOS = { ce: 'Cálculo por CE y RA', apartados: 'Cálculo por apartados' };
 
 const ceDe = (mod, codigo) => mod.ce.find((c) => c.codigo === codigo);
@@ -358,8 +373,10 @@ function partePracticas(mod, ev, clave, ctx) {
     const d = valorPractica(f);
     items.push({ id: p.id, tipo: 'practica', fecha: p.fecha, titulo: 'Práctica', ces, valor: d ? d.valor : null, peso: d ? d.peso : 0, motivo: d ? d.motivo : 'Sin nota', prof: d?.prof ?? null, enc: d?.enc ?? null, comentario: f?.comentario || '' });
   }
+  const instrumentos = conCifeafarm(mod, ev) ? ['TP', 'OD'] : ['TP', 'OD', 'USO'];
   for (const c of ctx.calificaciones || []) {
-    if (!['TP', 'OD', 'USO'].includes(c.instrumento) || c.modulo !== mod.codigo || !tocaEv(mod, c.ces, ev)) continue;
+    if (!instrumentos.includes(c.instrumento) || c.modulo !== mod.codigo || !tocaEv(mod, c.ces, ev)) continue;
+    if (c.instrumento === 'USO' && c.ev && Number(c.ev) !== Number(ev)) continue;
     const v = notaDeCalificacion(c, clave);
     items.push({ id: c.id, tipo: 'calificacion', fecha: c.fecha, titulo: c.titulo || INSTRUMENTOS[c.instrumento], instrumento: c.instrumento, ces: c.ces || [], valor: v, peso: v === null ? 0 : 1, motivo: INSTRUMENTOS[c.instrumento], comentario: c.filas?.[clave]?.comentario || '' });
   }
@@ -381,6 +398,15 @@ function parteLibreta(mod, ev, clave, ctx) {
   };
 }
 
+// Uso de CIFEAFARM de la evaluación (la calificación guarda su evaluación en «ev»). Común a los módulos que comparten prácticas.
+function parteCifeafarm(mod, ev, clave, ctx) {
+  const comunes = modulosComunes(mod.codigo, ctx.modulos?.length ? ctx.modulos : [mod]);
+  const items = (ctx.calificaciones || [])
+    .filter((c) => c.instrumento === 'USO' && Number(c.ev) === Number(ev) && comunes.includes(c.modulo))
+    .map((c) => ({ id: c.id, fecha: c.fecha, titulo: c.titulo || INSTRUMENTOS.USO, valor: notaDeCalificacion(c, clave), comentario: c.filas?.[clave]?.comentario || '' }));
+  return { items, calculada: media(items.map((x) => x.valor).filter((x) => x !== null)) };
+}
+
 function parteActitud(mod, ev, clave, ctx) {
   return { items: [], faltasEv: faltasDe(mod, ev, clave, ctx), faltas: faltasHasta(mod, ev, clave, ctx), calculada: null };
 }
@@ -399,6 +425,9 @@ function totalPartes(partes) {
   return { real, boletin, completa };
 }
 
+// Apartados cuya nota a mano es la misma en los módulos que comparten prácticas (1.º).
+export const COMUNES = ['actitud', 'cifeafarm'];
+
 export function notaApartados(mod, ev, clave, ctx) {
   const reg = registroApartados(mod, ev, ctx);
   const fila = reg?.filas?.[clave] || {};
@@ -406,22 +435,23 @@ export function notaApartados(mod, ev, clave, ctx) {
     examen: parteExamen(mod, ev, clave, ctx),
     practicas: partePracticas(mod, ev, clave, ctx),
     libreta: parteLibreta(mod, ev, clave, ctx),
+    cifeafarm: parteCifeafarm(mod, ev, clave, ctx),
     actitud: parteActitud(mod, ev, clave, ctx),
   };
-  // Actitud común: si este módulo no la tiene puesta, vale la de otro módulo que comparte con él.
-  const filaActitud = () => {
-    if (fila.actitud?.nota !== undefined && fila.actitud?.nota !== null && fila.actitud?.nota !== '') return fila.actitud;
+  // Actitud y CIFEAFARM comunes: si este módulo no tiene la nota puesta a mano, vale la de otro módulo que comparte con él.
+  const filaComun = (id) => {
+    if (aNumero(fila[id]?.nota) !== null) return fila[id];
     const todos = ctx.modulos?.length ? ctx.modulos : [mod];
     for (const cod of modulosComunes(mod.codigo, todos)) {
       if (cod === mod.codigo) continue;
-      const otra = (ctx.apartados || []).find((x) => x.modulo === cod && Number(x.ev) === Number(ev))?.filas?.[clave]?.actitud;
+      const otra = (ctx.apartados || []).find((x) => x.modulo === cod && Number(x.ev) === Number(ev))?.filas?.[clave]?.[id];
       if (otra && aNumero(otra.nota) !== null) return otra;
     }
-    return fila.actitud;
+    return fila[id];
   };
-  const partes = PARTES.map((p) => {
+  const partes = partesDe(mod, ev).map((p) => {
     const c = calc[p.id];
-    const fp = p.id === 'actitud' ? filaActitud() : fila[p.id];
+    const fp = COMUNES.includes(p.id) ? filaComun(p.id) : fila[p.id];
     const m = aNumero(fp?.nota);
     const manual = m === null ? null : Math.max(0, Math.min(10, m));
     return { ...p, ...c, manual, valor: manual !== null ? manual : c.calculada, aclaracion: fp?.aclaracion || '' };

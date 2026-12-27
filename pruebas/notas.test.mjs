@@ -227,10 +227,10 @@ if (pp76) {
     ],
     practicas:[prac('x',[{modulo:'1279',codigo:pp1b}],{valor:7}),prac('y',[{modulo:'1279',codigo:pp2b}],{valor:4})],
     libretas:[{grupo:'G2',ev:1,filas:{[A]:{entregada:true,apartados:[6,6,6,6,6]}}},{grupo:'G2',ev:2,filas:{[A]:{entregada:true,apartados:[8,8,8,8,8]}}}],
-    apartados:[{modulo:'1279',ev:1,filas:{[A]:{actitud:{nota:5}}}},{modulo:'1279',ev:2,filas:{[A]:{actitud:{nota:7}}}}],
+    apartados:[{modulo:'1279',ev:1,filas:{[A]:{actitud:{nota:5}}}},{modulo:'1279',ev:2,filas:{[A]:{actitud:{nota:7},cifeafarm:{nota:8}}}}],
   });
   let c=mk(), fa=N.notaFinalApartados(m79,A,c);
-  // ev1: 3×.45+7×.2+6×.2+5×.15=4,7 · ev2: 8×.45+4×.2+8×.2+7×.15=7,05 · media 5,875 → 5,88
+  // ev1: 3×.45+7×.2+6×.2+5×.15=4,7 · ev2 (reparto nuevo): 8×.45+4×.2+8×.1+8×.1+7×.15=7,05 · media 5,875 → 5,88
   ok('final apartados: ev1 4,7', fa.evs[0].real, 4.7);
   ok('final apartados: ev2 7,05', fa.evs[1].real, 7.05);
   ok('final apartados: media de las evaluaciones 5,88', fa.real, 5.88);

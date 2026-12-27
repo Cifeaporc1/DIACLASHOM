@@ -92,7 +92,7 @@ export function construirHojas(opciones = {}) {
     for (const [clave, f] of Object.entries(c.filas || {})) {
       for (const [codigo, v] of Object.entries(f.notas || {})) {
         const ce = ceDe(c.modulo, codigo);
-        notas.push({ Fecha: fecha(c.fecha), 'Módulo': etiqueta(c.modulo), 'Evaluación': ce?.ev || '', RA: ce?.ra || '', CE: codigo, Instrumento: c.instrumento === 'EXP' ? 'PP (examen práctico)' : c.instrumento, Alumno: al(clave), Origen: c.titulo || N.INSTRUMENTOS[c.instrumento], Nota: r2(v), Peso: 1, Comentario: f.comentario || '' });
+        notas.push({ Fecha: fecha(c.fecha), 'Módulo': etiqueta(c.modulo), 'Evaluación': c.ev || ce?.ev || '', RA: ce?.ra || '', CE: codigo, Instrumento: c.instrumento === 'EXP' ? 'PP (examen práctico)' : c.instrumento, Alumno: al(clave), Origen: c.titulo || N.INSTRUMENTOS[c.instrumento], Nota: r2(v), Peso: 1, Comentario: f.comentario || '' });
       }
     }
   }
@@ -139,10 +139,12 @@ export function construirHojas(opciones = {}) {
           Estado: e.perdidaEC ? 'Pierde evaluación continua' : e.sinLibreta ? 'NE: sin libreta de prácticas' : e.completa ? (e.faltanCE ? `Faltan ${e.faltanCE} CE` : 'Completa') : 'Provisional',
           'Faltas sin justificar (ev.)': r2(N.faltasDe(m, ev, a.clave, ctx).injustificadas), 'Faltas acumuladas': r2(e.faltas.total),
         });
-        for (const p of bo.ap.partes) {
-          fila[`${p.nombre} ${Math.round(p.peso * 100)} %`] = r2(p.valor);
-          fila[`${p.nombre}: aclaración`] = [p.manual !== null ? `Puesta a mano (calculada ${p.calculada === null ? '—' : r2(p.calculada)})` : '', p.aclaracion].filter(Boolean).join('. ');
+        for (const { id, nombre } of N.PARTES) {
+          const p = bo.ap.partes.find((x) => x.id === id);
+          fila[nombre] = p ? r2(p.valor) : '';
+          fila[`${nombre}: aclaración`] = !p ? 'Incluido en Prácticas' : [p.manual !== null ? `Puesta a mano (calculada ${p.calculada === null ? '—' : r2(p.calculada)})` : '', p.aclaracion].filter(Boolean).join('. ');
         }
+        fila['Pesos de los apartados'] = bo.ap.partes.map((p) => `${p.nombre} ${Math.round(p.peso * 100)} %`).join(' · ');
         Object.assign(fila, {
           'Nota por apartados': r2(bo.ap.real), 'Boletín por apartados': bo.ap.boletinTexto === '—' ? '' : bo.ap.boletinTexto,
           'Al boletín': bo.modelo === 'apartados' ? 'Apartados' : 'CE y RA', 'Boletín elegido': bo.boletinTexto === '—' ? '' : bo.boletinTexto,

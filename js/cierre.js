@@ -140,13 +140,13 @@ export function vistaFinalAlumno(codigoModulo, clave) {
       <tbody id="evs-ap">${Array.from({ length: m.evaluaciones }, (_, i) => i + 1).map((n) => `<tr>
         <th scope="row"><a href="#/apartados-alumno/${esc(m.codigo)}/${esc(clave)}?ev=${n}">${evTexto(n)}</a></th>
         <td data-ev-ce="${n}"></td>
-        ${N.PARTES.map((p) => `<td data-ev-parte="${n}-${p.id}"></td>`).join('')}
+        ${N.PARTES.map((p) => `<td data-ev-parte="${n}-${p.id}"><small>—</small></td>`).join('')}
         <td data-ev-ap="${n}"></td><td data-ev-bol="${n}"></td></tr>
         <tr class="fila-rec"><td><small>Recuperación</small></td><td></td>
         ${N.PARTES.map((p) => `<td>${p.id === 'examen' || p.id === 'practicas' ? `<input type="text" inputmode="decimal" class="nota" data-recap="${n}-${p.id}" value="${esc(actual.recAp?.[n]?.[p.id] ?? '')}" aria-label="Recuperación de ${esc(p.nombre)} de la ${evTexto(n)}">` : ''}</td>`).join('')}
         <td></td><td></td></tr>`).join('')}</tbody>
     </table></div>
-    <p class="ayuda" id="ayuda-ap">La recuperación del examen y el examen práctico final se ponen solos si están en la app (solo en la parte suspensa); lo que escribas aquí manda. La nota de cada evaluación no cambia: la recuperación solo cuenta en la final. Final por apartados = media de las evaluaciones.</p>
+    <p class="ayuda" id="ayuda-ap">La recuperación del examen y el examen práctico final se ponen solos si están en la app (solo en la parte suspensa); lo que escribas aquí manda. La nota de cada evaluación no cambia: la recuperación solo cuenta en la final. Final por apartados = media de las evaluaciones.${N.conCifeafarm(m, 1) ? '' : ' La 1.ª evaluación conserva su reparto: Libreta 20 % y CIFEAFARM dentro de Prácticas.'}</p>
     <h2>Resultados de aprendizaje</h2>
     <div class="tabla-notas"><table>
       <thead><tr><th>RA</th><th>Peso</th><th>Nota</th><th>Recuperación</th><th>Definitiva</th></tr></thead>
